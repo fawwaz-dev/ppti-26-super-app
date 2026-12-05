@@ -15,6 +15,7 @@ import {
   BellRing,
   CheckCheck,
   AlertCircle,
+  X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -23,6 +24,10 @@ import {
   deleteTaskAction,
   toggleTaskCompletionAction,
 } from '@/app/actions/tugas'
+import {
+  toWibDateKey,
+  type CalendarEventItem,
+} from '@/lib/calendar-events'
 import {
   getDeadlineInfo,
   isoToLocalDatetimeInput,
@@ -59,10 +64,13 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { EngagementBar } from './engagement-bar'
+import { ModuleCalendarCard } from './module-calendar'
 
 interface TugasClientProps {
   tasks: ClassTask[]
   knownSubjects: string[]
+  calendarEvents: CalendarEventItem[]
+  todayKey: string
   currentUserId: string
   isSuperAdmin: boolean
   canManageClass: boolean
@@ -75,6 +83,8 @@ type FilterTab = 'pending' | 'class' | 'personal' | 'completed'
 export function TugasClient({
   tasks,
   knownSubjects,
+  calendarEvents,
+  todayKey,
   currentUserId,
   isSuperAdmin,
   canManageClass,
@@ -83,6 +93,7 @@ export function TugasClient({
 }: TugasClientProps) {
   const [tab, setTab] = useState<FilterTab>('pending')
   const [query, setQuery] = useState('')
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [nowMs, setNowMs] = useState<number>(initialNowMs)
 
   // Optimistic toggle map: taskId -> completed boolean
@@ -182,10 +193,14 @@ export function TugasClient({
   const filteredTasks = useMemo(() => {
     const q = query.trim().toLowerCase()
     const list = resolvedTasks.filter((t) => {
-      if (tab === 'pending' && t.is_completed_by_me) return false
-      if (tab === 'completed' && !t.is_completed_by_me) return false
-      if (tab === 'class' && t.scope !== 'class') return false
-      if (tab === 'personal' && t.scope !== 'personal') return false
+      if (selectedDate) {
+        if (toWibDateKey(t.due_at) !== selectedDate) return false
+      } else {
+        if (tab === 'pending' && t.is_completed_by_me) return false
+        if (tab === 'completed' && !t.is_completed_by_me) return false
+        if (tab === 'class' && t.scope !== 'class') return false
+        if (tab === 'personal' && t.scope !== 'personal') return false
+      }
 
       if (!q) return true
       return (
@@ -207,7 +222,7 @@ export function TugasClient({
       if (!a.due_at && b.due_at) return 1
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     })
-  }, [resolvedTasks, tab, query])
+  }, [resolvedTasks, tab, query, selectedDate])
 
   async function handleEnableNotifications() {
     if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -420,39 +435,63 @@ export function TugasClient({
         </div>
       </div>
 
-      {/* 3. FILTER TABS BIASA & PENCARIAN */}
-      <div className="space-y-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <Tabs value={tab} onValueChange={(v) => setTab(v as FilterTab)}>
-            <TabsList className="h-auto flex-wrap sm:h-9">
-              <TabsTrigger value="pending">
-                Belum Selesai ({counts.pending})
-              </TabsTrigger>
-              <TabsTrigger value="class">
-                Kelas PPTI 26 ({counts.classCount})
-              </TabsTrigger>
-              <TabsTrigger value="personal">
-                To-Do Pribadi ({counts.personalCount})
-              </TabsTrigger>
-              <TabsTrigger value="completed">
-                Selesai ({counts.completed})
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+      {/* 3. TATA LETAK SPLIT-VIEW: DAFTAR TUGAS (KIRI) & KALENDER DEADLINE (KANAN) */}
+      <div className="grid items-start gap-6 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-8">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <Tabs
+              value={tab}
+              onValueChange={(v) => {
+                setSelectedDate(null)
+                setTab(v as FilterTab)
+              }}
+            >
+              <TabsList className="h-auto flex-wrap sm:h-9">
+                <TabsTrigger value="pending">
+                  Belum Selesai ({counts.pending})
+                </TabsTrigger>
+                <TabsTrigger value="class">
+                  Kelas ({counts.classCount})
+                </TabsTrigger>
+                <TabsTrigger value="personal">
+                  Pribadi ({counts.personalCount})
+                </TabsTrigger>
+                <TabsTrigger value="completed">
+                  Selesai ({counts.completed})
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
 
-          <div className="relative w-full lg:w-64">
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-            <Input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari tugas atau matkul..."
-              className="h-9 pl-9"
-            />
+            <div className="relative w-full sm:w-56">
+              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+              <Input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari tugas..."
+                className="h-9 pl-9"
+              />
+            </div>
           </div>
-        </div>
 
-        {/* 4. DAFTAR ITEM TUGAS & REMINDER */}
+          {selectedDate && (
+            <div className="bg-muted/40 flex items-center justify-between gap-2 rounded-lg border px-3.5 py-2 text-xs">
+              <span>
+                Menampilkan deadline tugas pada tanggal{' '}
+                <strong className="font-semibold">{selectedDate}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedDate(null)}
+                className="text-muted-foreground hover:text-foreground inline-flex cursor-pointer items-center gap-1 font-medium"
+              >
+                <X className="size-3.5" />
+                Tampilkan semua
+              </button>
+            </div>
+          )}
+
+          {/* 4. DAFTAR ITEM TUGAS & REMINDER */}
         {filteredTasks.length === 0 ? (
           <Card className="py-16 text-center">
             <CardContent className="flex flex-col items-center">
@@ -648,6 +687,20 @@ export function TugasClient({
             })}
           </div>
         )}
+        </div>
+
+        {/* Kolom Kanan: Kalender Deadline & Jadwal Kelas */}
+        <div className="lg:sticky lg:top-6 lg:col-span-4">
+          <ModuleCalendarCard
+            events={calendarEvents}
+            todayKey={todayKey}
+            primaryKind="task"
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+            title="Kalender Deadline"
+            description="Klik tanggal untuk memfilter tenggat tugas"
+          />
+        </div>
       </div>
 
       {/* DIALOG 1: TAMBAH / EDIT PENGINGAT */}

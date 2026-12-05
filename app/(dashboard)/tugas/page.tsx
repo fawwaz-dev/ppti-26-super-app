@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import { requireProfile } from '@/lib/auth'
+import { loadCalendarEvents, toWibDateKey } from '@/lib/calendar-events'
 import { loadEngagementForTargets } from '@/lib/engagement-server'
 import { createClient } from '@/lib/supabase/server'
 import { getServerNowMs } from '@/lib/task-utils'
@@ -11,12 +12,14 @@ import { TugasClient } from '@/components/tugas-client'
 async function TugasContent() {
   const profile = await requireProfile()
   const supabase = await createClient()
+  const nowMs = getServerNowMs()
 
   const [
     { data: rawTasks, error: tasksError },
     { data: completionsData },
     { data: profilesData },
     { data: curriculumSubjects },
+    calendarEvents,
   ] = await Promise.all([
     supabase
       .from('class_tasks')
@@ -26,6 +29,7 @@ async function TugasContent() {
     supabase.from('task_completions').select('task_id, user_id'),
     supabase.from('profiles').select('id, full_name, email, role'),
     supabase.from('curriculum_notes').select('subject_name'),
+    loadCalendarEvents(supabase, profile.id, nowMs),
   ])
 
   const dbTableMissing = Boolean(
@@ -90,14 +94,19 @@ async function TugasContent() {
     if (row.subject_name?.trim()) subjectSet.add(row.subject_name.trim())
   }
 
+  const todayKey =
+    toWibDateKey(new Date(nowMs).toISOString()) ?? '2026-12-05'
+
   return (
     <TugasClient
       tasks={enrichedTasks}
       knownSubjects={Array.from(subjectSet)}
+      calendarEvents={calendarEvents}
+      todayKey={todayKey}
       currentUserId={profile.id}
       isSuperAdmin={profile.role === 'admin'}
       canManageClass={canManageClassTasks(profile.role)}
-      initialNowMs={getServerNowMs()}
+      initialNowMs={nowMs}
       dbTableMissing={dbTableMissing}
     />
   )
