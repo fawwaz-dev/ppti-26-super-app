@@ -26,6 +26,10 @@ function normalizeRole(role: string | undefined): UserRole {
   const r = (role ?? '').trim().toLowerCase()
   if (r === 'admin') return 'admin'
   if (r === 'bendahara') return 'bendahara'
+  if (r === 'sekretaris') return 'sekretaris'
+  if (r === 'kurikulum' || r === 'tim kurikulum' || r === 'tim_kurikulum') {
+    return 'kurikulum'
+  }
   return 'member'
 }
 
@@ -338,7 +342,7 @@ export async function updateMemberRoleAction(
     if (error.message.includes('profiles_role_check')) {
       return {
         error:
-          'Jalankan script supabase/migrations/20261205_three_roles_and_payment_methods.sql di Supabase SQL Editor untuk mengaktifkan role Bendahara.',
+          'Jalankan script supabase/migrations/20261205_five_roles_rbac.sql di Supabase SQL Editor untuk mengaktifkan role Sekretaris & Tim Kurikulum.',
       }
     }
     return { error: `Gagal mengubah peran anggota: ${error.message}` }
@@ -406,7 +410,7 @@ export async function createMemberAccountAction(input: {
     if (profileError.message.includes('profiles_role_check')) {
       return {
         error:
-          'Akun dibuat, namun jalankan script 20261205_three_roles_and_payment_methods.sql di Supabase SQL Editor agar role Bendahara didukung.',
+          'Akun dibuat, namun jalankan script supabase/migrations/20261205_five_roles_rbac.sql di Supabase SQL Editor agar seluruh 5 role didukung.',
       }
     }
     return {

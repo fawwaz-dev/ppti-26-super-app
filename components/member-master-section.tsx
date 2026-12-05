@@ -140,7 +140,13 @@ function parseMembersCsv(
         ? 'admin'
         : rawRole === 'bendahara'
           ? 'bendahara'
-          : 'member'
+          : rawRole === 'sekretaris'
+            ? 'sekretaris'
+            : rawRole === 'kurikulum' ||
+                rawRole === 'tim kurikulum' ||
+                rawRole === 'tim_kurikulum'
+              ? 'kurikulum'
+              : 'member'
 
     parsed.push({
       fullName: fullName || email.split('@')[0],
@@ -233,6 +239,8 @@ export function MemberMasterSection({
       'nama_lengkap,nim,email,password,role',
       'Budi Santoso,240101001,budi@kampus.ac.id,kelas123,member',
       'Siti Aminah,240101002,siti@kampus.ac.id,kelas123,bendahara',
+      'Rina Putri,240101003,rina@kampus.ac.id,kelas123,sekretaris',
+      'Dimas Pratama,240101004,dimas@kampus.ac.id,kelas123,kurikulum',
     ].join('\n')
     const blob = new Blob(['\uFEFF' + template], {
       type: 'text/csv;charset=utf-8;',
@@ -427,7 +435,7 @@ export function MemberMasterSection({
                         {ROLE_LABELS[m.role]} (Anda)
                       </Badge>
                     ) : (
-                      <div className="w-36">
+                      <div className="w-40">
                         <Select
                           value={m.role}
                           onValueChange={async (val) => {
@@ -444,6 +452,12 @@ export function MemberMasterSection({
                           <SelectContent>
                             <SelectItem value="member">Anggota</SelectItem>
                             <SelectItem value="bendahara">Bendahara</SelectItem>
+                            <SelectItem value="sekretaris">
+                              Sekretaris
+                            </SelectItem>
+                            <SelectItem value="kurikulum">
+                              Tim Kurikulum
+                            </SelectItem>
                             <SelectItem value="admin">Admin</SelectItem>
                           </SelectContent>
                         </Select>
@@ -548,6 +562,8 @@ export function MemberMasterSection({
                   <SelectContent>
                     <SelectItem value="member">Anggota Biasa</SelectItem>
                     <SelectItem value="bendahara">Bendahara</SelectItem>
+                    <SelectItem value="sekretaris">Sekretaris</SelectItem>
+                    <SelectItem value="kurikulum">Tim Kurikulum</SelectItem>
                     <SelectItem value="admin">Admin</SelectItem>
                   </SelectContent>
                 </Select>

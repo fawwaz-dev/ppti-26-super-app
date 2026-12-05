@@ -7,7 +7,7 @@ import {
   KeyRound,
   ShieldCheck,
   ArrowRight,
-  Wallet,
+  Command,
 } from 'lucide-react'
 import { isSupabaseConfigured } from '@/lib/supabase/env'
 import { Badge } from '@/components/ui/badge'
@@ -69,9 +69,9 @@ export default function SetupPage() {
         <div className="space-y-2">
           <div className="mb-4 flex items-center gap-2.5 text-sm font-semibold tracking-[-0.015em]">
             <div className="bg-primary text-primary-foreground flex size-6 items-center justify-center rounded-md">
-              <Wallet className="size-3.5" />
+              <Command className="size-3.5" />
             </div>
-            <span>KasFlow Kelas</span>
+            <span>PPTI 26</span>
           </div>
           <h1 className="text-[1.4375rem] leading-[1.25] font-semibold tracking-[-0.025em]">
             Konfigurasi Database Supabase

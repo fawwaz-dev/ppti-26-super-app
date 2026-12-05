@@ -1,4 +1,9 @@
-export type UserRole = 'admin' | 'bendahara' | 'member'
+export type UserRole =
+  | 'admin'
+  | 'bendahara'
+  | 'sekretaris'
+  | 'kurikulum'
+  | 'member'
 
 export interface Profile {
   id: string
@@ -99,4 +104,63 @@ export interface Transaction {
   reference_id: string | null
   created_by: string | null
   created_at: string
+}
+
+export interface CurriculumNote {
+  id: string
+  subject_name: string
+  session_number: number | null
+  session_date: string | null
+  title: string
+  summary: string | null
+  doc_url: string
+  created_by: string | null
+  created_at: string
+  updated_at: string
+  author?: Pick<Profile, 'id' | 'full_name' | 'email'> | null
+  reactions?: ReactionSummary[]
+  comments?: ItemComment[]
+}
+
+export type TaskScope = 'class' | 'personal'
+export type TaskCategory = 'tugas' | 'kuis' | 'ujian' | 'agenda' | 'lainnya'
+export type TaskPriority = 'normal' | 'high' | 'urgent'
+
+export interface ClassTask {
+  id: string
+  scope: TaskScope
+  category: TaskCategory
+  priority: TaskPriority
+  subject_name: string | null
+  title: string
+  description: string | null
+  link_url: string | null
+  due_at: string | null
+  created_by: string
+  created_at: string
+  updated_at: string
+  author?: Pick<Profile, 'id' | 'full_name' | 'email'> | null
+  is_completed_by_me?: boolean
+  completed_count?: number
+  reactions?: ReactionSummary[]
+  comments?: ItemComment[]
+}
+
+export type EngagementTargetType = 'curriculum' | 'task'
+
+export interface ReactionSummary {
+  emoji: string
+  count: number
+  reacted_by_me: boolean
+  reactor_names: string[]
+}
+
+export interface ItemComment {
+  id: string
+  target_type: EngagementTargetType
+  target_id: string
+  user_id: string
+  content: string
+  created_at: string
+  author?: Pick<Profile, 'id' | 'full_name' | 'email' | 'role'> | null
 }

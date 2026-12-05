@@ -75,6 +75,8 @@ export const PERIOD_TYPE_LABELS: Record<string, string> = {
 export const ROLE_LABELS: Record<UserRole, string> = {
   admin: 'Admin',
   bendahara: 'Bendahara',
+  sekretaris: 'Sekretaris',
+  kurikulum: 'Tim Kurikulum',
   member: 'Anggota',
 }
 
@@ -82,12 +84,30 @@ export function isStaffRole(role: UserRole | string | null | undefined): boolean
   return role === 'admin' || role === 'bendahara'
 }
 
+export function canManageCurriculum(
+  role: UserRole | string | null | undefined
+): boolean {
+  return role === 'admin' || role === 'kurikulum'
+}
+
+export function canManageClassTasks(
+  role: UserRole | string | null | undefined
+): boolean {
+  return role === 'admin' || role === 'sekretaris'
+}
+
 /**
- * Hanya Anggota biasa dan Bendahara yang wajib membayar iuran kas kelas.
- * Role 'admin' adalah pengelola sistem sehingga bebas dari kewajiban iuran.
+ * Seluruh pengurus kelas (Bendahara, Sekretaris, Tim Kurikulum) dan Anggota biasa
+ * merupakan mahasiswa kelas PPTI 26 sehingga wajib membayar iuran kas.
+ * Hanya role 'admin' (akun pengelola sistem) yang bebas iuran.
  */
 export function isBillableRole(
   role: UserRole | string | null | undefined
 ): boolean {
-  return role === 'member' || role === 'bendahara'
+  return (
+    role === 'member' ||
+    role === 'bendahara' ||
+    role === 'sekretaris' ||
+    role === 'kurikulum'
+  )
 }

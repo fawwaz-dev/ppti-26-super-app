@@ -4,19 +4,24 @@ import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
-  LayoutDashboard,
+  Home,
+  Wallet,
   CheckSquare,
   Upload,
   FileSpreadsheet,
   ShieldAlert,
   LogOut,
   Loader2,
-  Wallet,
+  Command,
+  ListTodo,
+  BookOpen,
+  Clock,
   PanelLeft,
   MoreVertical,
   KeyRound,
   Eye,
   EyeOff,
+  ChevronRight,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { changeOwnPasswordAction, signOutAction } from '@/app/actions/auth'
@@ -57,26 +62,54 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet'
 import { Separator } from '@/components/ui/separator'
+import { HeaderClock } from './header-clock'
 import { ThemeToggle } from './theme-toggle'
 
 export interface SidebarDataProps {
   profile: Profile
   classNameTitle: string
   pendingAdminCount: number
+  pendingTaskCount?: number
 }
 
-const ROUTE_TITLES: Record<string, string> = {
-  '/': 'Ringkasan & Buku Kas',
-  '/iuran': 'Ceklis Kas Rutin',
-  '/bayar': 'Bayar Kas',
-  '/pengajuan': 'Pengajuan & Nota',
-  '/admin': 'Panel Pengurus',
+interface RouteMeta {
+  group: string
+  title: string
+}
+
+const ROUTE_META: Record<string, RouteMeta> = {
+  '/': { group: 'Utama', title: 'Beranda' },
+  '/waktu': { group: 'Utama', title: 'Waktu Sekarang' },
+  '/tugas': { group: 'Akademik', title: 'Tugas & Reminder' },
+  '/kurikulum': { group: 'Akademik', title: 'Catatan Kurikulum' },
+  '/kas': { group: 'Keuangan Kas', title: 'Buku Kas & Anggaran' },
+  '/iuran': { group: 'Keuangan Kas', title: 'Ceklis Iuran' },
+  '/bayar': { group: 'Keuangan Kas', title: 'Bayar Kas' },
+  '/pengajuan': { group: 'Keuangan Kas', title: 'Pengajuan Dana' },
+  '/admin': { group: 'Pengurus', title: 'Panel Pengurus' },
+}
+
+function getRouteMeta(pathname: string): RouteMeta {
+  if (pathname === '/') return ROUTE_META['/']
+  const found = Object.entries(ROUTE_META).find(
+    ([route]) => route !== '/' && pathname.startsWith(route)
+  )
+  return found?.[1] ?? { group: 'PPTI 26', title: 'Halaman' }
+}
+
+interface NavItemDef {
+  href: string
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+  badge?: number
+  exact?: boolean
 }
 
 export function SidebarContentList({
   profile,
   classNameTitle,
   pendingAdminCount,
+  pendingTaskCount = 0,
   onNavigate,
 }: SidebarDataProps & { onNavigate?: () => void }) {
   const pathname = usePathname()
@@ -142,124 +175,162 @@ export function SidebarContentList({
 
   const isBillable = isBillableRole(profile.role)
 
-  const navItems = [
+  const navGroups: { label: string; items: NavItemDef[] }[] = [
     {
-      href: '/',
-      label: 'Ringkasan & Buku Kas',
-      icon: LayoutDashboard,
+      label: 'Utama',
+      items: [
+        {
+          href: '/',
+          label: 'Beranda',
+          icon: Home,
+          exact: true,
+        },
+        {
+          href: '/waktu',
+          label: 'Waktu Sekarang',
+          icon: Clock,
+        },
+      ],
     },
     {
-      href: '/iuran',
-      label: 'Ceklis Kas Rutin',
-      icon: CheckSquare,
+      label: 'Akademik',
+      items: [
+        {
+          href: '/tugas',
+          label: 'Tugas & Reminder',
+          icon: ListTodo,
+          badge: pendingTaskCount,
+        },
+        {
+          href: '/kurikulum',
+          label: 'Catatan Kurikulum',
+          icon: BookOpen,
+        },
+      ],
     },
-    ...(isBillable
+    {
+      label: 'Keuangan Kas',
+      items: [
+        {
+          href: '/kas',
+          label: 'Buku Kas',
+          icon: Wallet,
+        },
+        {
+          href: '/iuran',
+          label: 'Ceklis Iuran',
+          icon: CheckSquare,
+        },
+        ...(isBillable
+          ? [
+              {
+                href: '/bayar',
+                label: 'Bayar Kas',
+                icon: Upload,
+              },
+            ]
+          : []),
+        {
+          href: '/pengajuan',
+          label: 'Pengajuan Dana',
+          icon: FileSpreadsheet,
+        },
+      ],
+    },
+    ...(isStaffRole(profile.role)
       ? [
           {
-            href: '/bayar',
-            label: 'Bayar Kas',
-            icon: Upload,
+            label: 'Pengurus',
+            items: [
+              {
+                href: '/admin',
+                label:
+                  profile.role === 'admin'
+                    ? 'Panel Admin & Kas'
+                    : 'Panel Bendahara',
+                icon: ShieldAlert,
+                badge: pendingAdminCount,
+              },
+            ],
           },
         ]
       : []),
-    {
-      href: '/pengajuan',
-      label: 'Pengajuan Dana',
-      icon: FileSpreadsheet,
-    },
   ]
 
   return (
-    <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
-      {/* Brand Identity (Non-competing, calm header) */}
-      <div className="flex h-14 items-center gap-2.5 px-4">
+    <div className="bg-sidebar text-sidebar-foreground flex h-full flex-col">
+      {/* Brand Identity Header (shadcn/ui sidebar-07 style) */}
+      <div className="flex h-14 shrink-0 items-center px-4">
         <Link
           href="/"
           onClick={onNavigate}
-          className="flex items-center gap-2.5 text-sm font-semibold tracking-[-0.015em]"
+          className="flex items-center gap-2.5 text-left"
         >
-          <div className="bg-foreground text-background flex size-6 items-center justify-center rounded-md">
-            <Wallet className="size-3.5" />
+          <div className="bg-foreground text-background flex size-7 shrink-0 items-center justify-center rounded-lg">
+            <Command className="size-4" />
           </div>
-          <span className="truncate">{classNameTitle}</span>
+          <div className="grid leading-tight">
+            <span className="truncate text-sm font-semibold tracking-[-0.015em]">
+              {classNameTitle}
+            </span>
+            <span className="text-muted-foreground truncate text-[11px]">
+              Super App Kelas
+            </span>
+          </div>
         </Link>
       </div>
 
-      {/* Navigation Only — no competing primary CTA in sidebar */}
-      <nav className="flex-1 space-y-6 px-3 py-3">
-        <div className="space-y-1">
-          <p className="text-muted-foreground px-2.5 pb-1 text-xs font-medium">
-            Menu Anggota
-          </p>
-          {navItems.map((item) => {
-            const Icon = item.icon
-            const active =
-              item.href === '/'
-                ? pathname === '/'
+      {/* 4-Group Structured Navigation */}
+      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-3">
+        {navGroups.map((group) => (
+          <div key={group.label} className="space-y-0.5">
+            <p className="text-muted-foreground px-2.5 pb-1 text-xs font-medium">
+              {group.label}
+            </p>
+            {group.items.map((item) => {
+              const Icon = item.icon
+              const active = item.exact
+                ? pathname === item.href
                 : pathname.startsWith(item.href)
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onNavigate}
-                className={cn(
-                  'flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors',
-                  active
-                    ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
-                    : 'text-muted-foreground font-normal hover:bg-sidebar-accent/70 hover:text-sidebar-foreground'
-                )}
-              >
-                <Icon className="size-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </Link>
-            )
-          })}
-        </div>
-
-        {isStaffRole(profile.role) && (
-          <div className="space-y-1">
-            <p className="text-muted-foreground px-2.5 pb-1 text-xs font-medium">
-              Pengurus Kelas
-            </p>
-            <Link
-              href="/admin"
-              onClick={onNavigate}
-              className={cn(
-                'flex h-9 items-center justify-between rounded-md px-2.5 text-sm transition-colors',
-                pathname.startsWith('/admin')
-                  ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
-                  : 'text-muted-foreground font-normal hover:bg-sidebar-accent/70 hover:text-sidebar-foreground'
-              )}
-            >
-              <span className="flex items-center gap-2.5 truncate">
-                <ShieldAlert className="size-4 shrink-0" />
-                <span className="truncate">
-                  {profile.role === 'admin'
-                    ? 'Panel Admin & Kas'
-                    : 'Panel Bendahara'}
-                </span>
-              </span>
-              {pendingAdminCount > 0 && (
-                <Badge
-                  variant="secondary"
-                  className="h-5 px-1.5 text-xs font-medium tabular-nums"
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onNavigate}
+                  className={cn(
+                    'flex h-8.5 items-center justify-between rounded-md px-2.5 text-sm transition-colors',
+                    active
+                      ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
+                      : 'text-muted-foreground font-normal hover:bg-sidebar-accent/70 hover:text-sidebar-foreground'
+                  )}
                 >
-                  {pendingAdminCount}
-                </Badge>
-              )}
-            </Link>
+                  <span className="flex items-center gap-2.5 truncate">
+                    <Icon className="size-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <Badge
+                      variant="secondary"
+                      className="h-5 px-1.5 text-xs font-medium tabular-nums"
+                    >
+                      {item.badge}
+                    </Badge>
+                  )}
+                </Link>
+              )
+            })}
           </div>
-        )}
+        ))}
       </nav>
 
-      {/* Account Footer (Secondary Info) */}
-      <div className="border-t border-sidebar-border/60 p-3">
+      {/* Account Footer */}
+      <div className="border-sidebar-border/60 shrink-0 border-t p-3">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="hover:bg-sidebar-accent hover:text-sidebar-accent-foreground flex w-full items-center gap-2.5 rounded-lg p-2 text-left text-sm transition-colors cursor-pointer"
+              className="hover:bg-sidebar-accent hover:text-sidebar-accent-foreground flex w-full cursor-pointer items-center gap-2.5 rounded-lg p-2 text-left text-sm transition-colors"
             >
               <Avatar className="size-8 rounded-lg border">
                 <AvatarFallback className="rounded-lg text-xs font-medium">
@@ -284,7 +355,7 @@ export function SidebarContentList({
           >
             <DropdownMenuLabel className="font-normal">
               <div className="flex flex-col gap-1">
-                <p className="text-sm font-medium leading-none">
+                <p className="text-sm leading-none font-medium">
                   {profile.full_name || 'Anggota'}
                 </p>
                 <p className="text-muted-foreground text-xs leading-none">
@@ -346,7 +417,7 @@ export function SidebarContentList({
                 <button
                   type="button"
                   onClick={() => setShowPasswords((v) => !v)}
-                  className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs cursor-pointer"
+                  className="text-muted-foreground hover:text-foreground inline-flex cursor-pointer items-center gap-1 text-xs"
                 >
                   {showPasswords ? (
                     <>
@@ -431,10 +502,7 @@ export function AppShellFrame({
   const [desktopCollapsed, setDesktopCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
 
-  const currentPage =
-    Object.entries(ROUTE_TITLES).find(([route]) =>
-      route === '/' ? pathname === '/' : pathname.startsWith(route)
-    )?.[1] ?? 'Dashboard'
+  const currentMeta = getRouteMeta(pathname)
 
   return (
     <div className="bg-sidebar flex min-h-svh w-full">
@@ -446,13 +514,13 @@ export function AppShellFrame({
 
       <div className="bg-background relative flex min-w-0 flex-1 flex-col lg:m-2 lg:rounded-xl lg:border lg:shadow-xs">
         <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b px-5 lg:px-8">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="size-8 lg:hidden -ml-1.5"
+                  className="-ml-1.5 size-8 lg:hidden"
                 >
                   <PanelLeft className="size-4" />
                   <span className="sr-only">Buka sidebar</span>
@@ -474,9 +542,9 @@ export function AppShellFrame({
             <Button
               variant="ghost"
               size="icon"
-              className="hidden size-8 lg:inline-flex -ml-1.5"
+              className="-ml-1.5 hidden size-8 lg:inline-flex"
               onClick={() => setDesktopCollapsed((v) => !v)}
-              title="Toggle Sidebar"
+              title="Sembunyikan / tampilkan sidebar"
             >
               <PanelLeft className="size-4" />
               <span className="sr-only">Toggle Sidebar</span>
@@ -487,12 +555,23 @@ export function AppShellFrame({
               className="mx-1.5 data-[orientation=vertical]:h-4"
             />
 
-            <span className="text-muted-foreground text-sm font-normal">
-              {currentPage}
-            </span>
+            {/* 2-Level Breadcrumb */}
+            <nav
+              aria-label="Breadcrumb"
+              className="flex min-w-0 items-center gap-1.5 text-sm"
+            >
+              <span className="text-muted-foreground hidden sm:inline">
+                {currentMeta.group}
+              </span>
+              <ChevronRight className="text-muted-foreground/60 hidden size-3.5 shrink-0 sm:inline" />
+              <span className="text-foreground truncate font-medium">
+                {currentMeta.title}
+              </span>
+            </nav>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
+            <HeaderClock />
             <ThemeToggle />
           </div>
         </header>

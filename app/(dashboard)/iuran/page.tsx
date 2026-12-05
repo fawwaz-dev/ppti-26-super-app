@@ -20,7 +20,7 @@ async function IuranContent() {
       supabase
         .from('profiles')
         .select('*')
-        .in('role', ['member', 'bendahara'])
+        .neq('role', 'admin')
         .order('nim', { ascending: true, nullsFirst: false })
         .order('full_name', { ascending: true }),
       supabase

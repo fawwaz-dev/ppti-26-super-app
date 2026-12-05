@@ -2,22 +2,37 @@ import { Suspense } from 'react'
 import Link from 'next/link'
 import {
   ArrowRight,
-  Upload,
-  FileSpreadsheet,
   AlertCircle,
   ShieldAlert,
-  TrendingUp,
-  TrendingDown,
+  ListTodo,
+  BookOpen,
+  Wallet,
+  Clock,
+  ExternalLink,
+  ArrowDownLeft,
+  ArrowUpRight,
+  CheckCircle2,
+  Users,
 } from 'lucide-react'
 import { requireProfile } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import {
+  cn,
   formatDateId,
   formatRupiah,
   isBillableRole,
   isStaffRole,
 } from '@/lib/utils'
-import type { ClassSettings, Transaction } from '@/lib/types'
+import {
+  getDeadlineInfo,
+  getServerNowMs,
+  TASK_CATEGORY_LABELS,
+} from '@/lib/task-utils'
+import type {
+  ClassTask,
+  CurriculumNote,
+  Transaction,
+} from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -28,23 +43,22 @@ import {
 } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { LedgerTable } from '@/components/ledger-table'
-import { KasDashboardCharts } from '@/components/kas-charts'
 
-async function DashboardContent() {
+async function HomeOverviewContent() {
   const profile = await requireProfile()
   const supabase = await createClient()
 
   const [
-    { data: settingsData },
     { data: transactionsData },
     { data: activePeriods },
     { data: mySubmissions },
-    { data: activeDisbursements },
     { data: myNeedReceipt },
+    { data: rawTasks },
+    { data: myTaskCompletions },
+    { data: rawNotes },
+    { count: totalMembersCount },
     adminCounts,
   ] = await Promise.all([
-    supabase.from('class_settings').select('*').eq('id', 1).maybeSingle(),
     supabase
       .from('transactions')
       .select('*')
@@ -62,13 +76,28 @@ async function DashboardContent() {
       .in('status', ['approved', 'pending']),
     supabase
       .from('expense_requests')
-      .select('id, title, amount, status')
-      .in('status', ['approved', 'receipt_uploaded']),
-    supabase
-      .from('expense_requests')
       .select('id, title, amount')
       .eq('requested_by', profile.id)
       .eq('status', 'approved'),
+    supabase
+      .from('class_tasks')
+      .select('*')
+      .order('due_at', { ascending: true, nullsFirst: false })
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('task_completions')
+      .select('task_id')
+      .eq('user_id', profile.id),
+    supabase
+      .from('curriculum_notes')
+      .select('*')
+      .order('session_date', { ascending: false, nullsFirst: false })
+      .order('session_number', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('profiles')
+      .select('*', { count: 'exact', head: true })
+      .neq('role', 'admin'),
     isStaffRole(profile.role)
       ? Promise.all([
           supabase
@@ -83,32 +112,20 @@ async function DashboardContent() {
       : Promise.resolve([{ count: 0 }, { count: 0 }]),
   ])
 
-  const settings = (settingsData as ClassSettings | null) ?? null
   const transactions = (transactionsData as Transaction[] | null) ?? []
-
-  const totalIncome = transactions
-    .filter((t) => t.type === 'income')
-    .reduce((sum, t) => sum + Number(t.amount), 0)
-
-  const totalExpense = transactions
-    .filter((t) => t.type === 'expense')
-    .reduce((sum, t) => sum + Number(t.amount), 0)
-
-  const currentBalance = totalIncome - totalExpense
-
-  const pendingDisbursementTotal = (activeDisbursements ?? []).reduce(
-    (sum, r) => sum + Number(r.amount),
+  const currentBalance = transactions.reduce(
+    (acc, t) =>
+      t.type === 'income' ? acc + Number(t.amount) : acc - Number(t.amount),
     0
   )
+  const latestTransactions = transactions.slice(0, 4)
 
   const isBillable = isBillableRole(profile.role)
-
   const paidOrPendingPeriodIds = new Set(
     (mySubmissions ?? [])
       .map((s) => s.billing_period_id)
       .filter((id): id is string => Boolean(id))
   )
-
   const unpaidActivePeriods = isBillable
     ? (activePeriods ?? []).filter((p) => !paidOrPendingPeriodIds.has(p.id))
     : []
@@ -116,56 +133,67 @@ async function DashboardContent() {
     (sum, p) => sum + Number(p.amount),
     0
   )
+  const hasUnpaid = isBillable && unpaidActivePeriods.length > 0
 
+  const needReceiptList = myNeedReceipt ?? []
   const pendingAdminTotal =
     (adminCounts[0].count ?? 0) + (adminCounts[1].count ?? 0)
-  const hasUnpaid = isBillable && unpaidActivePeriods.length > 0
-  const needReceiptList = myNeedReceipt ?? []
-  const referenceDateIso = new Date().toISOString()
+
+  const nowMs = getServerNowMs()
+
+  // Tugas & Reminder metrics
+  const completedTaskIds = new Set(
+    ((myTaskCompletions ?? []) as { task_id: string }[]).map((c) => c.task_id)
+  )
+  const allTasks = (rawTasks as ClassTask[] | null) ?? []
+  const pendingTasks = allTasks.filter((t) => !completedTaskIds.has(t.id))
+  const upcomingTasks = pendingTasks.slice(0, 4)
+
+  // Catatan Kurikulum metrics
+  const notes = (rawNotes as CurriculumNote[] | null) ?? []
+  const uniqueSubjectsCount = new Set(
+    notes.map((n) => n.subject_name.trim()).filter(Boolean)
+  ).size
+  const latestNotes = notes.slice(0, 4)
+
+  const firstName = (profile.full_name || profile.email.split('@')[0])
+    .trim()
+    .split(/\s+/)[0]
 
   return (
     <div className="space-y-8">
-      {/* 1. IDENTITAS HALAMAN & AKSI UTAMA (1 Primary CTA vs 1 Secondary Action) */}
+      {/* 1. HEADER BERANDA SUPER APP PPTI 26 */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="text-[1.4375rem] leading-[1.25] font-semibold tracking-[-0.025em]">
-            {settings?.class_name || 'KasFlow Kelas'}
+            Halo, {firstName}
           </h2>
           <p className="text-muted-foreground mt-1.5 text-sm leading-[1.618]">
-            {settings?.class_subtitle ||
-              'Ringkasan saldo dan mutasi kas kelas.'}
+            Pusat aktivitas akademik, pengingat tugas, catatan pertemuan, dan
+            keuangan kelas PPTI 26.
           </p>
         </div>
 
-        {/* Jika TIDAK ada banner tunggakan di bawah, tampilkan Primary CTA di sini agar selalu hanya ada 1 Primary CTA di layar atas */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Button variant="outline" asChild>
-            <Link href="/pengajuan">
-              <FileSpreadsheet />
-              Ajukan Dana
-            </Link>
-          </Button>
-          {isBillable ? (
-            !hasUnpaid && (
-              <Button asChild>
-                <Link href="/bayar">
-                  <Upload />
-                  Bayar Kas
-                </Link>
-              </Button>
-            )
-          ) : (
-            <Button asChild>
-              <Link href="/admin">
-                <ShieldAlert />
-                Panel Admin
+        {/* Satu Primary CTA kontekstual sesuai prioritas utama pengguna */}
+        {!hasUnpaid && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" asChild>
+              <Link href="/kurikulum">
+                <BookOpen />
+                Catatan Kurikulum
               </Link>
             </Button>
-          )}
-        </div>
+            <Button asChild>
+              <Link href="/tugas">
+                <ListTodo />
+                Tugas &amp; Reminder
+              </Link>
+            </Button>
+          </div>
+        )}
       </div>
 
-      {/* 2. PRIORITAS TINDAKAN PRIBADI (Muncul HANYA jika pengguna memiliki kewajiban mendesak) */}
+      {/* 2. PEMBERITAHUAN TINDAKAN MENDESAK (Hanya muncul bila ada tanggungan penting) */}
       {(hasUnpaid || needReceiptList.length > 0 || pendingAdminTotal > 0) && (
         <div className="grid gap-3">
           {hasUnpaid && (
@@ -177,7 +205,7 @@ async function DashboardContent() {
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-semibold">
-                      Tagihan Kas Anda Belum Dibayar:{' '}
+                      Tagihan Kas Belum Dibayar:{' '}
                       <span className="tabular-nums">
                         {formatRupiah(unpaidTotal)}
                       </span>
@@ -195,7 +223,6 @@ async function DashboardContent() {
                 </div>
               </div>
 
-              {/* SATU-SATUNYA PRIMARY CTA UTAMA SAAT ADA TUNGGAKAN */}
               <Button asChild className="shrink-0">
                 <Link href={`/bayar?period=${unpaidActivePeriods[0].id}`}>
                   Bayar Kas Sekarang
@@ -209,8 +236,8 @@ async function DashboardContent() {
             <div className="bg-muted/40 flex flex-col gap-3 rounded-xl border px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-0.5">
                 <p className="text-sm font-medium">
-                  Anda memiliki {needReceiptList.length} pencairan dana yang
-                  wajib unggah nota belanja
+                  {needReceiptList.length} pencairan dana Anda wajib unggah nota
+                  belanja
                 </p>
                 <p className="text-muted-foreground text-xs">
                   &ldquo;{needReceiptList[0].title}&rdquo; &bull; Unggah struk
@@ -229,147 +256,372 @@ async function DashboardContent() {
                 <ShieldAlert className="text-muted-foreground size-4 shrink-0" />
                 <p className="text-sm">
                   <span className="font-medium">
-                    {pendingAdminTotal} antrean verifikasi Bendahara
+                    {pendingAdminTotal} antrean verifikasi kas
                   </span>{' '}
                   <span className="text-muted-foreground">
-                    menunggu persetujuan Anda.
+                    menunggu persetujuan pengurus.
                   </span>
                 </p>
               </div>
               <Button variant="outline" size="sm" asChild className="shrink-0">
-                <Link href="/admin">Buka Panel Bendahara</Link>
+                <Link href="/admin">Buka Panel Pengurus</Link>
               </Button>
             </div>
           )}
         </div>
       )}
 
-      {/* 3. POSISI KEUANGAN KELAS */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        {/* Informasi Utama: Saldo Kas */}
-        <Card className="from-primary/5 to-card dark:bg-card justify-between bg-gradient-to-t lg:col-span-5">
+      {/* 3. RINGKASAN 4 PILAR EKOSISTEM PPTI 26 */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Pilar 1: Tugas & Reminder */}
+        <Card className="justify-between py-5">
           <CardHeader>
-            <CardDescription>Saldo Kas Kelas</CardDescription>
-            <CardTitle className="pt-1 text-3xl leading-none font-semibold tracking-[-0.03em] tabular-nums">
+            <div className="flex items-center justify-between gap-2">
+              <CardDescription>Tugas Belum Selesai</CardDescription>
+              <ListTodo className="text-muted-foreground size-4 shrink-0" />
+            </div>
+            <CardTitle className="text-2xl leading-tight font-semibold tracking-[-0.025em] tabular-nums">
+              {pendingTasks.length === 0
+                ? '0 Tugas'
+                : `${pendingTasks.length} Tugas`}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Link
+              href="/tugas"
+              className="text-muted-foreground hover:text-foreground text-xs underline decoration-muted-foreground/60 underline-offset-4 transition-colors hover:decoration-foreground"
+            >
+              Buka daftar tugas &rarr;
+            </Link>
+          </CardContent>
+        </Card>
+
+        {/* Pilar 2: Catatan Kurikulum */}
+        <Card className="justify-between py-5">
+          <CardHeader>
+            <div className="flex items-center justify-between gap-2">
+              <CardDescription>Catatan Kurikulum</CardDescription>
+              <BookOpen className="text-muted-foreground size-4 shrink-0" />
+            </div>
+            <CardTitle className="text-2xl leading-tight font-semibold tracking-[-0.025em] tabular-nums">
+              {notes.length} Pertemuan
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Link
+              href="/kurikulum"
+              className="text-muted-foreground hover:text-foreground text-xs underline decoration-muted-foreground/60 underline-offset-4 transition-colors hover:decoration-foreground"
+            >
+              {uniqueSubjectsCount > 0
+                ? `${uniqueSubjectsCount} mata kuliah tercatat →`
+                : 'Tambah catatan pertama →'}
+            </Link>
+          </CardContent>
+        </Card>
+
+        {/* Pilar 3: Saldo Kas Kelas */}
+        <Card className="justify-between py-5">
+          <CardHeader>
+            <div className="flex items-center justify-between gap-2">
+              <CardDescription>Saldo Kas Kelas</CardDescription>
+              <Wallet className="text-muted-foreground size-4 shrink-0" />
+            </div>
+            <CardTitle className="text-2xl leading-tight font-semibold tracking-[-0.025em] tabular-nums">
               {formatRupiah(currentBalance)}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-muted-foreground text-xs leading-[1.55]">
-              {pendingDisbursementTotal > 0
-                ? `${formatRupiah(pendingDisbursementTotal)} sedang dicairkan dan menunggu nota belanja.`
-                : 'Selisih bersih kas masuk terverifikasi dan kas keluar.'}
-            </p>
+            <Link
+              href="/kas"
+              className="text-muted-foreground hover:text-foreground text-xs underline decoration-muted-foreground/60 underline-offset-4 transition-colors hover:decoration-foreground"
+            >
+              Buka buku kas &amp; grafik &rarr;
+            </Link>
           </CardContent>
         </Card>
 
-        {/* Informasi Pendukung: Kas Masuk, Kas Keluar, & Status Pribadi */}
-        <div className="grid gap-5 sm:grid-cols-3 lg:col-span-7">
-          <Card className="justify-between py-5">
-            <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <CardDescription>Total Kas Masuk</CardDescription>
-                <TrendingUp className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              </div>
-              <CardTitle className="text-xl leading-tight font-semibold tracking-[-0.02em] tabular-nums">
-                {formatRupiah(totalIncome)}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-muted-foreground text-xs">
-                Iuran rutin &amp; pemasukan lain
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="justify-between py-5">
-            <CardHeader>
-              <div className="flex items-center justify-between gap-2">
-                <CardDescription>Total Kas Keluar</CardDescription>
-                <TrendingDown className="size-4 shrink-0 text-rose-600 dark:text-rose-400" />
-              </div>
-              <CardTitle className="text-xl leading-tight font-semibold tracking-[-0.02em] tabular-nums">
-                {formatRupiah(totalExpense)}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-muted-foreground text-xs">
-                Pengeluaran tercatat
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="justify-between py-5">
-            <CardHeader>
+        {/* Pilar 4: Status Iuran (untuk Member/Bendahara) atau Anggota Kelas (untuk Admin) */}
+        <Card className="justify-between py-5">
+          <CardHeader>
+            <div className="flex items-center justify-between gap-2">
               <CardDescription>
-                {isBillable ? 'Status Iuran Saya' : 'Kewajiban Iuran'}
+                {isBillable ? 'Status Iuran Saya' : 'Anggota Wajib Kas'}
               </CardDescription>
-              <CardTitle className="text-xl leading-tight font-semibold tracking-[-0.02em] tabular-nums">
-                {!isBillable
-                  ? 'Bebas Iuran'
-                  : hasUnpaid
-                    ? `${unpaidActivePeriods.length} Belum`
-                    : 'Lunas'}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Link
-                href="/iuran"
-                className="text-muted-foreground hover:text-foreground text-xs underline decoration-muted-foreground/60 underline-offset-4 transition-colors hover:decoration-foreground"
-              >
-                Lihat ceklis kelas &rarr;
-              </Link>
-            </CardContent>
-          </Card>
-        </div>
+              {isBillable ? (
+                <CheckCircle2 className="text-muted-foreground size-4 shrink-0" />
+              ) : (
+                <Users className="text-muted-foreground size-4 shrink-0" />
+              )}
+            </div>
+            <CardTitle className="text-2xl leading-tight font-semibold tracking-[-0.025em] tabular-nums">
+              {!isBillable
+                ? `${totalMembersCount ?? 0} Anggota`
+                : hasUnpaid
+                  ? `${unpaidActivePeriods.length} Belum`
+                  : 'Lunas'}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Link
+              href={isBillable ? '/iuran' : '/admin?tab=members'}
+              className="text-muted-foreground hover:text-foreground text-xs underline decoration-muted-foreground/60 underline-offset-4 transition-colors hover:decoration-foreground"
+            >
+              {isBillable ? 'Lihat ceklis iuran →' : 'Kelola master anggota →'}
+            </Link>
+          </CardContent>
+        </Card>
       </div>
 
-      {/* 4. VISUALISASI ARUS KAS & KOMPOSISI ANGGARAN */}
-      <KasDashboardCharts
-        transactions={transactions}
-        currentBalance={currentBalance}
-        pendingDisbursementTotal={pendingDisbursementTotal}
-        referenceDateIso={referenceDateIso}
-      />
+      {/* 4. DUA KOLOM AKTIVITAS AKADEMIK: TUGAS TERDEKAT & CATATAN KURIKULUM TERBARU */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        {/* Kolom Kiri (7/12): Tenggat & Tugas Terdekat */}
+        <Card className="flex flex-col justify-between lg:col-span-7">
+          <CardHeader className="flex flex-row items-start justify-between gap-3">
+            <div className="space-y-1">
+              <CardTitle>Tenggat &amp; Pengingat Terdekat</CardTitle>
+              <CardDescription>
+                Daftar tugas kuliah, kuis kelas, dan to-do pribadi yang belum
+                selesai
+              </CardDescription>
+            </div>
+            <Link
+              href="/tugas"
+              className="text-muted-foreground hover:text-foreground shrink-0 text-xs underline decoration-muted-foreground/60 underline-offset-4 transition-colors hover:decoration-foreground"
+            >
+              Semua &rarr;
+            </Link>
+          </CardHeader>
 
-      {/* 5. BUKU BESAR MUTASI KAS (Audit Detail & Bukti) */}
-      <div className="space-y-4">
-        <div>
-          <h3 className="text-base leading-snug font-semibold tracking-[-0.015em]">
-            Buku Besar Mutasi Kas
-          </h3>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Riwayat lengkap setiap transaksi masuk dan keluar beserta lampiran
-            bukti asli.
-          </p>
-        </div>
-        <LedgerTable transactions={transactions} />
+          <CardContent className="flex-1">
+            {upcomingTasks.length === 0 ? (
+              <div className="bg-muted/20 flex h-full min-h-44 flex-col items-center justify-center rounded-lg border border-dashed p-6 text-center">
+                <CheckCircle2 className="text-muted-foreground mb-2 size-6" />
+                <p className="text-sm font-medium">
+                  Semua tugas sudah terselesaikan
+                </p>
+                <p className="text-muted-foreground mt-0.5 text-xs">
+                  Tambahkan pengingat baru di menu Tugas &amp; Reminder bila ada
+                  agenda kelas.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y rounded-lg border">
+                {upcomingTasks.map((t) => {
+                  const dl = getDeadlineInfo(t.due_at, nowMs)
+                  return (
+                    <Link
+                      key={t.id}
+                      href="/tugas"
+                      className="hover:bg-muted/40 flex flex-col gap-1.5 px-4 py-3 transition-colors sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge
+                            variant="secondary"
+                            className="px-1.5 py-0 text-[11px]"
+                          >
+                            {TASK_CATEGORY_LABELS[t.category]}
+                          </Badge>
+                          {t.subject_name && (
+                            <span className="text-muted-foreground text-xs">
+                              {t.subject_name}
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate text-sm font-medium">{t.title}</p>
+                      </div>
+
+                      {dl ? (
+                        <span
+                          className={cn(
+                            'inline-flex shrink-0 items-center gap-1.5 text-xs font-medium',
+                            dl.urgency === 'overdue'
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : dl.urgency === 'soon'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-muted-foreground font-normal'
+                          )}
+                        >
+                          <Clock className="size-3.5" />
+                          {dl.formattedDate} ({dl.countdownText})
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground shrink-0 text-xs">
+                          Tanpa tenggat
+                        </span>
+                      )}
+                    </Link>
+                  )
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Kolom Kanan (5/12): Catatan Kurikulum Terbaru */}
+        <Card className="flex flex-col justify-between lg:col-span-5">
+          <CardHeader className="flex flex-row items-start justify-between gap-3">
+            <div className="space-y-1">
+              <CardTitle>Catatan Kurikulum Terbaru</CardTitle>
+              <CardDescription>
+                Arsip pertemuan &amp; dokumen materi terbaru
+              </CardDescription>
+            </div>
+            <Link
+              href="/kurikulum"
+              className="text-muted-foreground hover:text-foreground shrink-0 text-xs underline decoration-muted-foreground/60 underline-offset-4 transition-colors hover:decoration-foreground"
+            >
+              Semua &rarr;
+            </Link>
+          </CardHeader>
+
+          <CardContent className="flex-1">
+            {latestNotes.length === 0 ? (
+              <div className="bg-muted/20 flex h-full min-h-44 flex-col items-center justify-center rounded-lg border border-dashed p-6 text-center">
+                <BookOpen className="text-muted-foreground mb-2 size-6" />
+                <p className="text-sm font-medium">Belum ada catatan kuliah</p>
+                <p className="text-muted-foreground mt-0.5 text-xs">
+                  Tempel tautan Google Docs pertemuan pertama di menu Catatan
+                  Kurikulum.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y rounded-lg border">
+                {latestNotes.map((note) => (
+                  <div
+                    key={note.id}
+                    className="flex items-start justify-between gap-3 px-4 py-3"
+                  >
+                    <Link
+                      href="/kurikulum"
+                      className="min-w-0 flex-1 space-y-0.5 group"
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="text-muted-foreground font-medium">
+                          {note.subject_name}
+                        </span>
+                        {note.session_number && (
+                          <span className="text-muted-foreground">
+                            &bull; Pertemuan {note.session_number}
+                          </span>
+                        )}
+                      </div>
+                      <p className="group-hover:underline truncate text-sm font-medium">
+                        {note.title}
+                      </p>
+                    </Link>
+
+                    <a
+                      href={note.doc_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-muted-foreground hover:text-foreground mt-0.5 shrink-0 p-1 transition-colors"
+                      title="Buka dokumen asli"
+                    >
+                      <ExternalLink className="size-3.5" />
+                      <span className="sr-only">Buka Docs</span>
+                    </a>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       </div>
+
+      {/* 5. MUTASI KAS TERAKHIR (Ringkas, tidak mendominasi halaman Beranda) */}
+      <Card>
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-0.5">
+            <CardTitle>Mutasi Kas Terakhir</CardTitle>
+            <CardDescription>
+              Transaksi pemasukan dan pengeluaran terbaru kelas PPTI 26
+            </CardDescription>
+          </div>
+          <Link
+            href="/kas"
+            className="text-muted-foreground hover:text-foreground text-xs underline decoration-muted-foreground/60 underline-offset-4 transition-colors hover:decoration-foreground"
+          >
+            Lihat grafik &amp; buku kas lengkap &rarr;
+          </Link>
+        </CardHeader>
+
+        <CardContent>
+          {latestTransactions.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              Belum ada mutasi kas yang tercatat.
+            </p>
+          ) : (
+            <div className="divide-y rounded-lg border">
+              {latestTransactions.map((tx) => {
+                const isIncome = tx.type === 'income'
+                return (
+                  <div
+                    key={tx.id}
+                    className="flex items-center justify-between gap-3 px-4 py-3"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="bg-muted flex size-8 shrink-0 items-center justify-center rounded-md border">
+                        {isIncome ? (
+                          <ArrowDownLeft className="size-4 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <ArrowUpRight className="size-4 text-rose-600 dark:text-rose-400" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">
+                          {tx.description}
+                        </p>
+                        <p className="text-muted-foreground text-xs">
+                          {formatDateId(tx.created_at, true)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={cn(
+                        'shrink-0 text-sm font-semibold tabular-nums',
+                        isIncome
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-foreground'
+                      )}
+                    >
+                      {isIncome ? '+' : '-'}
+                      {formatRupiah(tx.amount)}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
 
-function DashboardSkeleton() {
+function HomeOverviewSkeleton() {
   return (
     <div className="space-y-8">
       <Skeleton className="h-14 w-64" />
-      <div className="grid gap-5 lg:grid-cols-12">
-        <Skeleton className="h-40 lg:col-span-5" />
-        <div className="grid gap-5 sm:grid-cols-3 lg:col-span-7">
-          <Skeleton className="h-40" />
-          <Skeleton className="h-40" />
-          <Skeleton className="h-40" />
-        </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Skeleton className="h-32" />
+        <Skeleton className="h-32" />
+        <Skeleton className="h-32" />
+        <Skeleton className="h-32" />
       </div>
-      <Skeleton className="h-80 w-full" />
+      <div className="grid gap-5 lg:grid-cols-12">
+        <Skeleton className="h-72 lg:col-span-7" />
+        <Skeleton className="h-72 lg:col-span-5" />
+      </div>
     </div>
   )
 }
 
 export default function HomePage() {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
-      <DashboardContent />
+    <Suspense fallback={<HomeOverviewSkeleton />}>
+      <HomeOverviewContent />
     </Suspense>
   )
 }

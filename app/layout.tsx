@@ -5,9 +5,9 @@ import { Toaster } from 'sonner'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'KasFlow Kelas — Transparansi Kas & Upload Bukti Pembayaran',
+  title: 'PPTI 26 — Super App Kelas',
   description:
-    'Aplikasi pencatatan kas kelas transparan, upload bukti pembayaran pengganti Google Form, ceklis tagihan rutin, dan pengajuan pengeluaran lengkap dengan nota.',
+    'Super App Kelas PPTI 26: Utilitas akademik, waktu presisi kelas, catatan kurikulum, serta transparansi kas dan anggaran kelas.',
 }
 
 export default function RootLayout({

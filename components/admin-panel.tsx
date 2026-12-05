@@ -146,10 +146,10 @@ export function AdminPanel({
   const [creatingPeriod, setCreatingPeriod] = useState(false)
 
   const [className, setClassName] = useState(
-    settings?.class_name ?? 'KasFlow Kelas'
+    settings?.class_name ?? 'PPTI 26'
   )
   const [classSubtitle, setClassSubtitle] = useState(
-    settings?.class_subtitle ?? 'Pencatatan Kas & Anggaran Kelas'
+    settings?.class_subtitle ?? 'Transparansi Kas & Anggaran Kelas PPTI 26'
   )
   const [bankName, setBankName] = useState(settings?.bank_name ?? '')
   const [accountNumber, setAccountNumber] = useState(

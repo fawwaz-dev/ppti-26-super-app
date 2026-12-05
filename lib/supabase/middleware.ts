@@ -5,6 +5,10 @@ import { isSupabaseConfigured } from './env'
 export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl
 
+  if (pathname === '/api/time') {
+    return NextResponse.next({ request })
+  }
+
   if (!isSupabaseConfigured()) {
     if (!pathname.startsWith('/setup')) {
       const url = request.nextUrl.clone()

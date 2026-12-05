@@ -9,34 +9,43 @@ async function SidebarServerSlot() {
   const profile = await requireProfile()
   const supabase = await createClient()
 
-  const { data: settings } = await supabase
-    .from('class_settings')
-    .select('class_name')
-    .eq('id', 1)
-    .maybeSingle()
+  const [{ data: tasksData }, { data: myDoneData }, staffCounts] =
+    await Promise.all([
+      supabase.from('class_tasks').select('id'),
+      supabase
+        .from('task_completions')
+        .select('task_id')
+        .eq('user_id', profile.id),
+      isStaffRole(profile.role)
+        ? Promise.all([
+            supabase
+              .from('income_submissions')
+              .select('*', { count: 'exact', head: true })
+              .eq('status', 'pending'),
+            supabase
+              .from('expense_requests')
+              .select('*', { count: 'exact', head: true })
+              .in('status', ['pending', 'receipt_uploaded']),
+          ])
+        : Promise.resolve([{ count: 0 }, { count: 0 }]),
+    ])
 
-  let pendingAdminCount = 0
-  if (isStaffRole(profile.role)) {
-    const [{ count: pendingIncome }, { count: pendingExpense }] =
-      await Promise.all([
-        supabase
-          .from('income_submissions')
-          .select('*', { count: 'exact', head: true })
-          .eq('status', 'pending'),
-        supabase
-          .from('expense_requests')
-          .select('*', { count: 'exact', head: true })
-          .in('status', ['pending', 'receipt_uploaded']),
-      ])
+  const doneSet = new Set(
+    ((myDoneData ?? []) as { task_id: string }[]).map((d) => d.task_id)
+  )
+  const pendingTaskCount = ((tasksData ?? []) as { id: string }[]).filter(
+    (t) => !doneSet.has(t.id)
+  ).length
 
-    pendingAdminCount = (pendingIncome ?? 0) + (pendingExpense ?? 0)
-  }
+  const pendingAdminCount =
+    (staffCounts[0].count ?? 0) + (staffCounts[1].count ?? 0)
 
   return (
     <SidebarContentList
       profile={profile}
-      classNameTitle={settings?.class_name || 'KasFlow Kelas'}
+      classNameTitle="PPTI 26"
       pendingAdminCount={pendingAdminCount}
+      pendingTaskCount={pendingTaskCount}
     />
   )
 }

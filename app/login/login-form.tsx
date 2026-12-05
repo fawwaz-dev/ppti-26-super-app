@@ -1,7 +1,7 @@
 'use client'
 
 import { useActionState } from 'react'
-import { Wallet, Loader2 } from 'lucide-react'
+import { Command, Loader2 } from 'lucide-react'
 import { signInAction, type AuthActionState } from '@/app/actions/auth'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,18 +26,18 @@ export function LoginForm() {
     <div className="flex w-full max-w-[24rem] flex-col gap-6">
       <div className="flex items-center gap-2.5 self-center text-sm font-semibold tracking-[-0.015em]">
         <div className="bg-primary text-primary-foreground flex size-6 items-center justify-center rounded-md">
-          <Wallet className="size-3.5" />
+          <Command className="size-3.5" />
         </div>
-        <span>KasFlow Kelas</span>
+        <span>PPTI 26</span>
       </div>
 
       <Card>
         <CardHeader className="text-center">
           <CardTitle className="text-xl leading-tight font-semibold tracking-[-0.02em]">
-            Masuk ke Akun
+            Masuk ke PPTI 26
           </CardTitle>
           <CardDescription>
-            Masukkan email dan password yang diberikan oleh pengurus kelas
+            Masukkan email dan password anggota kelas Anda
           </CardDescription>
         </CardHeader>
 

@@ -16,6 +16,7 @@ import {
   formatRupiah,
   getInitials,
   PERIOD_TYPE_LABELS,
+  ROLE_LABELS,
 } from '@/lib/utils'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -351,12 +352,12 @@ export function PaymentMatrix({
                         <span className="font-medium">
                           {member.full_name || member.email}
                         </span>
-                        {member.role === 'bendahara' && (
+                        {member.role !== 'member' && (
                           <Badge
                             variant="outline"
                             className="px-2 py-0.5 text-xs font-normal"
                           >
-                            Bendahara
+                            {ROLE_LABELS[member.role]}
                           </Badge>
                         )}
                         {isMe && (
