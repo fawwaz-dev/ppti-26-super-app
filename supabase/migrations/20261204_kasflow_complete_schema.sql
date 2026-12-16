@@ -454,10 +454,6 @@ create policy "Authenticated users can view kas proofs" on storage.objects
   for select to authenticated
   using (bucket_id = 'kas-proofs');
 
-create policy "Public can view kas proofs images" on storage.objects
-  for select to anon
-  using (bucket_id = 'kas-proofs');
-
 create policy "Authenticated users can upload kas proofs" on storage.objects
   for insert to authenticated
   with check (

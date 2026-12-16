@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { requireProfile } from '@/lib/auth'
+import { getCachedClassSettings, requireProfile } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { isStaffRole, normalizeCawu } from '@/lib/utils'
 import { AppShellFrame, SidebarContentList } from '@/components/sidebar-nav'
@@ -10,12 +10,12 @@ async function SidebarServerSlot() {
   const supabase = await createClient()
 
   const [
-    { data: settingsData },
+    settingsData,
     { data: tasksData },
     { data: myDoneData },
     staffCounts,
   ] = await Promise.all([
-    supabase.from('class_settings').select('active_cawu').eq('id', 1).maybeSingle(),
+    getCachedClassSettings(),
     supabase.from('class_tasks').select('id, cawu, scope'),
     supabase
       .from('task_completions')

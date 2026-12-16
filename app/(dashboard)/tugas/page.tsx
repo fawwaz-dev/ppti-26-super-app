@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { requireProfile } from '@/lib/auth'
+import { getCachedClassSettings, requireProfile } from '@/lib/auth'
 import { loadCalendarEvents, toWibDateKey } from '@/lib/calendar-events'
 import { loadEngagementForTargets } from '@/lib/engagement-server'
 import { PPTI26_OFFICIAL_SUBJECTS } from '@/lib/ppti26-schedule'
@@ -16,14 +16,14 @@ async function TugasContent() {
   const nowMs = getServerNowMs()
 
   const [
-    { data: settingsData },
+    settingsData,
     { data: rawTasks, error: tasksError },
     { data: completionsData },
     { data: profilesData },
     { data: curriculumSubjects },
     calendarEvents,
   ] = await Promise.all([
-    supabase.from('class_settings').select('active_cawu').eq('id', 1).maybeSingle(),
+    getCachedClassSettings(),
     supabase
       .from('class_tasks')
       .select('*')

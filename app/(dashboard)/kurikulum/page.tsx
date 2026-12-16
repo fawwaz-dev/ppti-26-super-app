@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { requireProfile } from '@/lib/auth'
+import { getCachedClassSettings, requireProfile } from '@/lib/auth'
 import { loadCalendarEvents, toWibDateKey } from '@/lib/calendar-events'
 import { loadEngagementForTargets } from '@/lib/engagement-server'
 import { createClient } from '@/lib/supabase/server'
@@ -15,12 +15,12 @@ async function KurikulumContent() {
   const nowMs = getServerNowMs()
 
   const [
-    { data: settingsData },
+    settingsData,
     { data: rawNotes, error: notesError },
     { data: profilesData },
     calendarEvents,
   ] = await Promise.all([
-    supabase.from('class_settings').select('active_cawu').eq('id', 1).maybeSingle(),
+    getCachedClassSettings(),
     supabase
       .from('curriculum_notes')
       .select('*')

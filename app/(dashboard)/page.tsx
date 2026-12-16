@@ -15,7 +15,7 @@ import {
   Users,
   CalendarRange,
 } from 'lucide-react'
-import { requireProfile } from '@/lib/auth'
+import { getCachedClassSettings, requireProfile } from '@/lib/auth'
 import { toWibDateKey } from '@/lib/calendar-events'
 import {
   getPpti26SessionsForDate,
@@ -56,7 +56,7 @@ async function HomeOverviewContent() {
   const supabase = await createClient()
 
   const [
-    { data: settingsData },
+    settingsData,
     { data: transactionsData },
     { data: activePeriods },
     { data: mySubmissions },
@@ -67,7 +67,7 @@ async function HomeOverviewContent() {
     { count: totalMembersCount },
     adminCounts,
   ] = await Promise.all([
-    supabase.from('class_settings').select('active_cawu').eq('id', 1).maybeSingle(),
+    getCachedClassSettings(),
     supabase
       .from('transactions')
       .select('*')

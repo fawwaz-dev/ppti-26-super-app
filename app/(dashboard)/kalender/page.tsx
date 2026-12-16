@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { requireProfile } from '@/lib/auth'
+import { getCachedClassSettings, requireProfile } from '@/lib/auth'
 import { loadCalendarEvents, toWibDateKey } from '@/lib/calendar-events'
 import { createClient } from '@/lib/supabase/server'
 import { getServerNowMs } from '@/lib/task-utils'
@@ -13,13 +13,9 @@ async function KalenderPendidikanContent() {
   const supabase = await createClient()
   const nowMs = getServerNowMs()
 
-  const [{ data: settingsData }, { data: rawEvents }, crossEvents] =
+  const [settingsData, { data: rawEvents }, crossEvents] =
     await Promise.all([
-      supabase
-        .from('class_settings')
-        .select('active_cawu')
-        .eq('id', 1)
-        .maybeSingle(),
+      getCachedClassSettings(),
       supabase
         .from('academic_events')
         .select('*')
