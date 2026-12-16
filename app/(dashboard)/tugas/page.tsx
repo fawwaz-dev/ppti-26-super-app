@@ -2,9 +2,10 @@ import { Suspense } from 'react'
 import { requireProfile } from '@/lib/auth'
 import { loadCalendarEvents, toWibDateKey } from '@/lib/calendar-events'
 import { loadEngagementForTargets } from '@/lib/engagement-server'
+import { PPTI26_OFFICIAL_SUBJECTS } from '@/lib/ppti26-schedule'
 import { createClient } from '@/lib/supabase/server'
 import { getServerNowMs } from '@/lib/task-utils'
-import { canManageClassTasks } from '@/lib/utils'
+import { canManageClassTasks, normalizeCawu } from '@/lib/utils'
 import type { ClassTask, Profile } from '@/lib/types'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TugasClient } from '@/components/tugas-client'
@@ -15,12 +16,14 @@ async function TugasContent() {
   const nowMs = getServerNowMs()
 
   const [
+    { data: settingsData },
     { data: rawTasks, error: tasksError },
     { data: completionsData },
     { data: profilesData },
     { data: curriculumSubjects },
     calendarEvents,
   ] = await Promise.all([
+    supabase.from('class_settings').select('active_cawu').eq('id', 1).maybeSingle(),
     supabase
       .from('class_tasks')
       .select('*')
@@ -31,6 +34,11 @@ async function TugasContent() {
     supabase.from('curriculum_notes').select('subject_name'),
     loadCalendarEvents(supabase, profile.id, nowMs),
   ])
+
+  const activeCawu = normalizeCawu(
+    (settingsData as { active_cawu?: number | null } | null)?.active_cawu,
+    1
+  )
 
   const dbTableMissing = Boolean(
     tasksError &&
@@ -89,7 +97,7 @@ async function TugasContent() {
     comments: commentsByTarget.get(t.id) ?? [],
   }))
 
-  const subjectSet = new Set<string>()
+  const subjectSet = new Set<string>(PPTI26_OFFICIAL_SUBJECTS)
   for (const row of (curriculumSubjects ?? []) as { subject_name: string }[]) {
     if (row.subject_name?.trim()) subjectSet.add(row.subject_name.trim())
   }
@@ -100,6 +108,7 @@ async function TugasContent() {
   return (
     <TugasClient
       tasks={enrichedTasks}
+      activeCawu={activeCawu}
       knownSubjects={Array.from(subjectSet)}
       calendarEvents={calendarEvents}
       todayKey={todayKey}

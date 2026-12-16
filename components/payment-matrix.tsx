@@ -12,6 +12,10 @@ import {
 } from 'lucide-react'
 import type { BillingPeriod, IncomeSubmission, Profile } from '@/lib/types'
 import {
+  toWibDateKey,
+  type CalendarEventItem,
+} from '@/lib/calendar-events'
+import {
   formatDateId,
   formatRupiah,
   getInitials,
@@ -43,6 +47,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { IncomeStatusBadge } from './status-badge'
 import { PeriodComparisonChart } from './period-bar-chart'
+import { ModuleCalendarCard } from './module-calendar'
 
 interface PaymentMatrixProps {
   periods: BillingPeriod[]
@@ -51,6 +56,8 @@ interface PaymentMatrixProps {
     IncomeSubmission,
     'id' | 'user_id' | 'billing_period_id' | 'status' | 'amount' | 'created_at'
   >[]
+  calendarEvents?: CalendarEventItem[]
+  todayKey?: string
   currentUserId: string
   isAdmin: boolean
   isBillable?: boolean
@@ -60,6 +67,8 @@ export function PaymentMatrix({
   periods,
   members,
   submissions,
+  calendarEvents = [],
+  todayKey = '2026-12-06',
   currentUserId,
   isAdmin,
   isBillable = true,
@@ -67,6 +76,9 @@ export function PaymentMatrix({
   const [selectedPeriodId, setSelectedPeriodId] = useState<string>(
     periods[0]?.id ?? ''
   )
+  const [calendarSelectedDate, setCalendarSelectedDate] = useState<
+    string | null
+  >(null)
   const [statusFilter, setStatusFilter] = useState<
     'all' | 'approved' | 'pending' | 'unpaid'
   >('all')
@@ -283,13 +295,39 @@ export function PaymentMatrix({
         </Card>
       )}
 
-      {/* 2B. DIAGRAM PERBANDINGAN PELUNASAN ANTAR PERIODE */}
+      {/* 2B. DIAGRAM PELUNASAN & KALENDER JATUH TEMPO KAS */}
       {periods.length > 0 && (
-        <PeriodComparisonChart
-          periods={periods}
-          totalMembers={members.length}
-          submissions={submissions}
-        />
+        <div className="grid items-start gap-5 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <PeriodComparisonChart
+              periods={periods}
+              totalMembers={members.length}
+              submissions={submissions}
+            />
+          </div>
+
+          <div className="lg:col-span-5">
+            <ModuleCalendarCard
+              events={calendarEvents}
+              todayKey={todayKey}
+              primaryKind="kas"
+              selectedDate={calendarSelectedDate}
+              onSelectDate={(dateKey) => {
+                setCalendarSelectedDate(dateKey)
+                if (dateKey) {
+                  const matchingPeriod = periods.find(
+                    (p) => toWibDateKey(p.due_date) === dateKey
+                  )
+                  if (matchingPeriod) {
+                    setSelectedPeriodId(matchingPeriod.id)
+                  }
+                }
+              }}
+              title="Kalender Jatuh Tempo"
+              description="Jadwal jatuh tempo kas, tugas, & kurikulum"
+            />
+          </div>
+        </div>
       )}
 
       {/* 3. TABEL RINCIAN SELURUH ANGGOTA KELAS */}

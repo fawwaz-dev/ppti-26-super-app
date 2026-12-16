@@ -96,11 +96,27 @@ export function canManageClassTasks(
   return role === 'admin' || role === 'sekretaris'
 }
 
+export function canManageAcademicCalendar(
+  role: UserRole | string | null | undefined
+): boolean {
+  return role === 'admin' || role === 'sekretaris' || role === 'kurikulum'
+}
+
 /**
  * Seluruh pengurus kelas (Bendahara, Sekretaris, Tim Kurikulum) dan Anggota biasa
  * merupakan mahasiswa kelas PPTI 26 sehingga wajib membayar iuran kas.
  * Hanya role 'admin' (akun pengelola sistem) yang bebas iuran.
  */
+export const CAWU_LIST = [1, 2, 3, 4, 5, 6, 7, 8] as const
+
+export function normalizeCawu(value: number | string | null | undefined, fallback = 1): number {
+  const num = typeof value === 'string' ? Number(value) : value
+  if (typeof num === 'number' && Number.isInteger(num) && num >= 1 && num <= 8) {
+    return num
+  }
+  return fallback
+}
+
 export function isBillableRole(
   role: UserRole | string | null | undefined
 ): boolean {

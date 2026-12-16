@@ -13,8 +13,11 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Users,
+  CalendarRange,
 } from 'lucide-react'
 import { requireProfile } from '@/lib/auth'
+import { toWibDateKey } from '@/lib/calendar-events'
+import { getPpti26SessionsForDate } from '@/lib/ppti26-schedule'
 import { createClient } from '@/lib/supabase/server'
 import {
   cn,
@@ -22,6 +25,7 @@ import {
   formatRupiah,
   isBillableRole,
   isStaffRole,
+  normalizeCawu,
 } from '@/lib/utils'
 import {
   getDeadlineInfo,
@@ -49,6 +53,7 @@ async function HomeOverviewContent() {
   const supabase = await createClient()
 
   const [
+    { data: settingsData },
     { data: transactionsData },
     { data: activePeriods },
     { data: mySubmissions },
@@ -59,6 +64,7 @@ async function HomeOverviewContent() {
     { count: totalMembersCount },
     adminCounts,
   ] = await Promise.all([
+    supabase.from('class_settings').select('active_cawu').eq('id', 1).maybeSingle(),
     supabase
       .from('transactions')
       .select('*')
@@ -140,17 +146,29 @@ async function HomeOverviewContent() {
     (adminCounts[0].count ?? 0) + (adminCounts[1].count ?? 0)
 
   const nowMs = getServerNowMs()
+  const todayWibKey =
+    toWibDateKey(new Date(nowMs).toISOString()) ?? '2026-12-16'
+  const todayClasses = getPpti26SessionsForDate(todayWibKey)
+  const activeCawu = normalizeCawu(
+    (settingsData as { active_cawu?: number | null } | null)?.active_cawu,
+    1
+  )
 
-  // Tugas & Reminder metrics
+  // Tugas & Reminder metrics (Cawu aktif + To-Do pribadi)
   const completedTaskIds = new Set(
     ((myTaskCompletions ?? []) as { task_id: string }[]).map((c) => c.task_id)
   )
   const allTasks = (rawTasks as ClassTask[] | null) ?? []
-  const pendingTasks = allTasks.filter((t) => !completedTaskIds.has(t.id))
+  const pendingTasks = allTasks.filter(
+    (t) =>
+      !completedTaskIds.has(t.id) &&
+      (t.scope === 'personal' || normalizeCawu(t.cawu, 1) === activeCawu)
+  )
   const upcomingTasks = pendingTasks.slice(0, 4)
 
-  // Catatan Kurikulum metrics
-  const notes = (rawNotes as CurriculumNote[] | null) ?? []
+  // Catatan Kurikulum metrics (Cawu aktif)
+  const allNotes = (rawNotes as CurriculumNote[] | null) ?? []
+  const notes = allNotes.filter((n) => normalizeCawu(n.cawu, 1) === activeCawu)
   const uniqueSubjectsCount = new Set(
     notes.map((n) => n.subject_name.trim()).filter(Boolean)
   ).size
@@ -165,9 +183,14 @@ async function HomeOverviewContent() {
       {/* 1. HEADER BERANDA SUPER APP PPTI 26 */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-[1.4375rem] leading-[1.25] font-semibold tracking-[-0.025em]">
-            Halo, {firstName}
-          </h2>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-[1.4375rem] leading-[1.25] font-semibold tracking-[-0.025em]">
+              Halo, {firstName}
+            </h2>
+            <Badge variant="secondary" className="font-normal">
+              Cawu {activeCawu}
+            </Badge>
+          </div>
           <p className="text-muted-foreground mt-1.5 text-sm leading-[1.618]">
             Pusat aktivitas akademik, pengingat tugas, catatan pertemuan, dan
             keuangan kelas PPTI 26.
@@ -371,6 +394,59 @@ async function HomeOverviewContent() {
           </CardContent>
         </Card>
       </div>
+
+      {/* 3B. JADWAL PERKULIAHAN HARI INI — KHUSUS PPTI BCA BATCH 26 */}
+      <Card className="py-5">
+        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-0.5">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <CalendarRange className="size-4" />
+              <span>Jadwal Kuliah Hari Ini (PPTI 26)</span>
+            </CardTitle>
+            <CardDescription>
+              Sesi perkuliahan resmi PPTI BCA Batch 26 hari ini
+            </CardDescription>
+          </div>
+          <Link
+            href="/kalender"
+            className="text-muted-foreground hover:text-foreground text-xs underline decoration-muted-foreground/60 underline-offset-4 transition-colors hover:decoration-foreground"
+          >
+            Buka kalender pendidikan &rarr;
+          </Link>
+        </CardHeader>
+
+        <CardContent>
+          {todayClasses.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              Tidak ada sesi kuliah terjadwal hari ini (akhir pekan / waktu
+              pembelajaran mandiri Beelingua).
+            </p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {todayClasses.map((cls) => (
+                <Link
+                  key={cls.id}
+                  href="/kalender"
+                  className="hover:bg-muted/40 space-y-1.5 rounded-lg border p-3.5 transition-colors"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant="secondary" className="text-[11px]">
+                      Shift {cls.shift}
+                    </Badge>
+                    <span className="text-muted-foreground text-[11px]">
+                      {cls.sessionCategory}
+                    </span>
+                  </div>
+                  <p className="text-sm font-semibold">{cls.displayTitle}</p>
+                  <p className="text-muted-foreground truncate text-xs">
+                    {cls.lecturers.map((l) => l.name).join(' & ')}
+                  </p>
+                </Link>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* 4. DUA KOLOM AKTIVITAS AKADEMIK: TUGAS TERDEKAT & CATATAN KURIKULUM TERBARU */}
       <div className="grid gap-5 lg:grid-cols-12">

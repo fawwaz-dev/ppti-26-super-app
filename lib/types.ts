@@ -24,6 +24,7 @@ export interface ClassSettings {
   qris_url: string | null
   enabled_payment_methods?: PaymentMethod[] | null
   default_kas_amount: number
+  active_cawu?: number | null
   updated_at: string
 }
 
@@ -108,6 +109,7 @@ export interface Transaction {
 
 export interface CurriculumNote {
   id: string
+  cawu?: number | null
   subject_name: string
   session_number: number | null
   session_date: string | null
@@ -128,6 +130,7 @@ export type TaskPriority = 'normal' | 'high' | 'urgent'
 
 export interface ClassTask {
   id: string
+  cawu?: number | null
   scope: TaskScope
   category: TaskCategory
   priority: TaskPriority
@@ -163,4 +166,26 @@ export interface ItemComment {
   content: string
   created_at: string
   author?: Pick<Profile, 'id' | 'full_name' | 'email' | 'role'> | null
+}
+
+export type AcademicEventType =
+  | 'milestone'
+  | 'ujian'
+  | 'libur'
+  | 'pengganti'
+  | 'kegiatan'
+
+export interface AcademicEvent {
+  id: string
+  cawu: number
+  title: string
+  event_type: AcademicEventType
+  start_date: string // YYYY-MM-DD
+  end_date: string // YYYY-MM-DD
+  shift: string | null
+  course_name: string | null
+  lecturer_name: string | null
+  notes: string | null
+  created_by: string | null
+  created_at: string
 }

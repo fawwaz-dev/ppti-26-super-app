@@ -3,9 +3,10 @@
 import { revalidatePath } from 'next/cache'
 import { requireProfile } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { canManageCurriculum } from '@/lib/utils'
+import { canManageCurriculum, normalizeCawu } from '@/lib/utils'
 
 export interface CurriculumNoteInput {
+  cawu: number
   subjectName: string
   sessionNumber: number | null
   sessionDate: string | null
@@ -17,6 +18,7 @@ export interface CurriculumNoteInput {
 function validateNoteInput(input: CurriculumNoteInput): {
   error?: string
   cleaned?: {
+    cawu: number
     subject_name: string
     session_number: number | null
     session_date: string | null
@@ -25,6 +27,7 @@ function validateNoteInput(input: CurriculumNoteInput): {
     doc_url: string
   }
 } {
+  const cawu = normalizeCawu(input.cawu, 1)
   const subjectName = (input.subjectName ?? '').trim()
   const title = (input.title ?? '').trim()
   const summary = (input.summary ?? '').trim()
@@ -63,6 +66,7 @@ function validateNoteInput(input: CurriculumNoteInput): {
 
   return {
     cleaned: {
+      cawu,
       subject_name: subjectName,
       session_number: sessionNumber,
       session_date: sessionDate,
@@ -74,11 +78,14 @@ function validateNoteInput(input: CurriculumNoteInput): {
 }
 
 function formatDbError(message: string): string {
+  if (message.includes('cawu')) {
+    return 'Kolom cawu belum diaktifkan. Jalankan script supabase/migrations/20261206_cawu_academic_term.sql di Supabase SQL Editor terlebih dahulu.'
+  }
   if (
     message.includes('curriculum_notes') &&
     (message.includes('does not exist') || message.includes('schema cache'))
   ) {
-    return 'Tabel curriculum_notes belum dibuat. Jalankan script supabase/migrations/20261205_curriculum_notes.sql di Supabase SQL Editor terlebih dahulu.'
+    return 'Tabel curriculum_notes belum dibuat. Jalankan script supabase/migrations/20261205_five_roles_rbac.sql di Supabase SQL Editor terlebih dahulu.'
   }
   return message
 }

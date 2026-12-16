@@ -13,6 +13,7 @@ import {
   Calendar,
   AlertCircle,
   FileText,
+  X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -20,9 +21,19 @@ import {
   updateCurriculumNoteAction,
   deleteCurriculumNoteAction,
 } from '@/app/actions/kurikulum'
+import {
+  toWibDateKey,
+  type CalendarEventItem,
+} from '@/lib/calendar-events'
 import { parseDocumentEmbed } from '@/lib/docs-embed'
+import { PPTI26_OFFICIAL_SUBJECTS } from '@/lib/ppti26-schedule'
 import type { CurriculumNote } from '@/lib/types'
-import { formatDateId, getInitials } from '@/lib/utils'
+import {
+  CAWU_LIST,
+  formatDateId,
+  getInitials,
+  normalizeCawu,
+} from '@/lib/utils'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -37,12 +48,24 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { EngagementBar } from './engagement-bar'
+import { ModuleCalendarCard } from './module-calendar'
 
 interface KurikulumClientProps {
   notes: CurriculumNote[]
+  activeCawu: number
+  calendarEvents: CalendarEventItem[]
+  todayKey: string
+  initialNowMs: number
   currentUserId: string
   isSuperAdmin: boolean
   canManage: boolean
@@ -51,17 +74,24 @@ interface KurikulumClientProps {
 
 export function KurikulumClient({
   notes,
+  activeCawu,
+  calendarEvents,
+  todayKey,
+  initialNowMs,
   currentUserId,
   isSuperAdmin,
   canManage,
   dbTableMissing = false,
 }: KurikulumClientProps) {
+  const [selectedCawu, setSelectedCawu] = useState<string>(String(activeCawu))
   const [selectedSubject, setSelectedSubject] = useState<string>('__all__')
   const [query, setQuery] = useState('')
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
 
   // Modal Form (Tambah / Edit)
   const [formOpen, setFormOpen] = useState(false)
   const [editingNote, setEditingNote] = useState<CurriculumNote | null>(null)
+  const [formCawu, setFormCawu] = useState<string>(String(activeCawu))
   const [subjectName, setSubjectName] = useState('')
   const [sessionNumber, setSessionNumber] = useState('1')
   const [sessionDate, setSessionDate] = useState('')
@@ -77,10 +107,17 @@ export function KurikulumClient({
   const [deleteTarget, setDeleteTarget] = useState<CurriculumNote | null>(null)
   const [deleting, setDeleting] = useState(false)
 
-  // Daftar mata kuliah unik untuk tab filter & quick-pick form
+  // Catatan pada Cawu yang sedang dipilih (atau semua Cawu)
+  const cawuFilteredNotes = useMemo(() => {
+    if (selectedCawu === 'all') return notes
+    const targetCawu = normalizeCawu(selectedCawu, activeCawu)
+    return notes.filter((n) => normalizeCawu(n.cawu, 1) === targetCawu)
+  }, [notes, selectedCawu, activeCawu])
+
+  // Daftar mata kuliah unik pada Cawu terpilih untuk tab filter & quick-pick form
   const subjectStats = useMemo(() => {
     const counts = new Map<string, number>()
-    for (const n of notes) {
+    for (const n of cawuFilteredNotes) {
       const clean = n.subject_name.trim()
       if (!clean) continue
       counts.set(clean, (counts.get(clean) ?? 0) + 1)
@@ -88,7 +125,7 @@ export function KurikulumClient({
     return Array.from(counts.entries())
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => a.name.localeCompare(b.name, 'id'))
-  }, [notes])
+  }, [cawuFilteredNotes])
 
   const activeSubject =
     selectedSubject === '__all__' ||
@@ -98,8 +135,15 @@ export function KurikulumClient({
 
   const filteredNotes = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return notes.filter((n) => {
-      if (activeSubject !== '__all__' && n.subject_name !== activeSubject) {
+    const source = selectedDate ? notes : cawuFilteredNotes
+    return source.filter((n) => {
+      if (selectedDate) {
+        const noteDateKey = toWibDateKey(n.session_date || n.created_at)
+        if (noteDateKey !== selectedDate) return false
+      } else if (
+        activeSubject !== '__all__' &&
+        n.subject_name !== activeSubject
+      ) {
         return false
       }
       if (!q) return true
@@ -110,17 +154,24 @@ export function KurikulumClient({
         (n.session_number ? `pertemuan ${n.session_number}`.includes(q) : false)
       )
     })
-  }, [notes, activeSubject, query])
+  }, [notes, cawuFilteredNotes, activeSubject, query, selectedDate])
 
   function openCreateDialog() {
     setEditingNote(null)
+    const defaultCawu =
+      selectedCawu === 'all' ? String(activeCawu) : selectedCawu
+    setFormCawu(defaultCawu)
     const defaultSubj = activeSubject !== '__all__' ? activeSubject : ''
     setSubjectName(defaultSubj)
 
     // Otomatis sarankan nomor pertemuan berikutnya bila mata kuliah dipilih
     if (defaultSubj) {
       const maxSession = notes
-        .filter((n) => n.subject_name === defaultSubj)
+        .filter(
+          (n) =>
+            n.subject_name === defaultSubj &&
+            String(normalizeCawu(n.cawu, 1)) === defaultCawu
+        )
         .reduce((max, n) => Math.max(max, n.session_number ?? 0), 0)
       setSessionNumber(String(maxSession + 1))
     } else {
@@ -136,6 +187,7 @@ export function KurikulumClient({
 
   function openEditDialog(note: CurriculumNote) {
     setEditingNote(note)
+    setFormCawu(String(normalizeCawu(note.cawu, activeCawu)))
     setSubjectName(note.subject_name)
     setSessionNumber(note.session_number ? String(note.session_number) : '')
     setSessionDate(note.session_date ?? '')
@@ -149,7 +201,11 @@ export function KurikulumClient({
     setSubjectName(subj)
     if (!editingNote) {
       const maxSession = notes
-        .filter((n) => n.subject_name === subj)
+        .filter(
+          (n) =>
+            n.subject_name === subj &&
+            String(normalizeCawu(n.cawu, 1)) === formCawu
+        )
         .reduce((max, n) => Math.max(max, n.session_number ?? 0), 0)
       setSessionNumber(String(maxSession + 1))
     }
@@ -160,6 +216,7 @@ export function KurikulumClient({
     setSaving(true)
     try {
       const payload = {
+        cawu: Number(formCawu),
         subjectName,
         sessionNumber: sessionNumber ? Number(sessionNumber) : null,
         sessionDate: sessionDate || null,
@@ -244,35 +301,86 @@ export function KurikulumClient({
         </div>
       )}
 
-      {/* 2. FILTER MATA KULIAH & PENCARIAN */}
-      {notes.length > 0 && (
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <Tabs value={activeSubject} onValueChange={setSelectedSubject}>
-            <TabsList className="h-auto flex-wrap sm:h-9">
-              <TabsTrigger value="__all__">Semua ({notes.length})</TabsTrigger>
-              {subjectStats.map((s) => (
-                <TabsTrigger key={s.name} value={s.name}>
-                  {s.name} ({s.count})
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+      {/* 2. TATA LETAK SPLIT-VIEW: KATALOG CATATAN (KIRI) & KALENDER PERTEMUAN (KANAN) */}
+      <div className="grid items-start gap-6 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-8">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="w-full sm:w-44">
+              <Select
+                value={selectedCawu}
+                onValueChange={(val) => {
+                  setSelectedDate(null)
+                  setSelectedSubject('__all__')
+                  setSelectedCawu(val)
+                }}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="Pilih Cawu" />
+                </SelectTrigger>
+                <SelectContent>
+                  {CAWU_LIST.map((c) => (
+                    <SelectItem key={c} value={String(c)}>
+                      Cawu {c}
+                      {c === activeCawu ? ' (Aktif)' : ''}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value="all">Semua Cawu</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-          <div className="relative w-full lg:w-72">
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-            <Input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari mata kuliah atau topik..."
-              className="h-9 pl-9"
-            />
+            <div className="relative w-full sm:w-64">
+              <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+              <Input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari mata kuliah atau topik..."
+                className="h-9 pl-9"
+              />
+            </div>
           </div>
-        </div>
-      )}
 
-      {/* 3. DAFTAR KARTU PERTEMUAN */}
-      {filteredNotes.length === 0 ? (
+          {subjectStats.length > 0 && (
+            <Tabs
+              value={activeSubject}
+              onValueChange={(val) => {
+                setSelectedDate(null)
+                setSelectedSubject(val)
+              }}
+            >
+              <TabsList className="h-auto flex-wrap sm:h-9">
+                <TabsTrigger value="__all__">
+                  Semua Matkul ({cawuFilteredNotes.length})
+                </TabsTrigger>
+                {subjectStats.map((s) => (
+                  <TabsTrigger key={s.name} value={s.name}>
+                    {s.name} ({s.count})
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          )}
+
+          {selectedDate && (
+            <div className="bg-muted/40 flex items-center justify-between gap-2 rounded-lg border px-3.5 py-2 text-xs">
+              <span>
+                Menampilkan catatan pertemuan pada tanggal{' '}
+                <strong className="font-semibold">{selectedDate}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedDate(null)}
+                className="text-muted-foreground hover:text-foreground inline-flex cursor-pointer items-center gap-1 font-medium"
+              >
+                <X className="size-3.5" />
+                Tampilkan semua
+              </button>
+            </div>
+          )}
+
+          {/* 3. DAFTAR KARTU PERTEMUAN */}
+          {filteredNotes.length === 0 ? (
         <Card className="py-16 text-center">
           <CardContent className="flex flex-col items-center">
             <div className="bg-muted text-muted-foreground mb-3 flex size-10 items-center justify-center rounded-lg border">
@@ -298,6 +406,11 @@ export function KurikulumClient({
             const parsedDoc = parseDocumentEmbed(note.doc_url)
             const authorName =
               note.author?.full_name || note.author?.email || 'Anggota PPTI 26'
+            const createdMs = new Date(note.created_at).getTime()
+            const isRecentNote =
+              !Number.isNaN(createdMs) &&
+              initialNowMs - createdMs >= -86_400_000 &&
+              initialNowMs - createdMs <= 3 * 86_400_000
 
             return (
               <Card key={note.id} className="py-5">
@@ -305,10 +418,21 @@ export function KurikulumClient({
                   {/* Baris Atas: Meta Mata Kuliah, Pertemuan & Tanggal */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="outline" className="font-normal">
+                        Cawu {normalizeCawu(note.cawu, 1)}
+                      </Badge>
                       <Badge variant="secondary">{note.subject_name}</Badge>
                       {note.session_number && (
                         <Badge variant="outline" className="font-normal">
                           Pertemuan {note.session_number}
+                        </Badge>
+                      )}
+                      {isRecentNote && (
+                        <Badge
+                          variant="outline"
+                          className="border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-medium"
+                        >
+                          Catatan Baru
                         </Badge>
                       )}
                       {note.session_date && (
@@ -418,6 +542,21 @@ export function KurikulumClient({
           })}
         </div>
       )}
+        </div>
+
+        {/* Kolom Kanan: Kalender Pertemuan & Indikator Catatan Baru */}
+        <div className="lg:sticky lg:top-6 lg:col-span-4">
+          <ModuleCalendarCard
+            events={calendarEvents}
+            todayKey={todayKey}
+            primaryKind="curriculum"
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+            title="Kalender Kurikulum"
+            description="Indikator pertemuan & catatan baru hari itu"
+          />
+        </div>
+      </div>
 
       {/* DIALOG 1: TAMBAH / EDIT CATATAN KURIKULUM */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
@@ -435,36 +574,59 @@ export function KurikulumClient({
           </DialogHeader>
 
           <form onSubmit={handleSaveForm} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="c-subj">Mata Kuliah</Label>
-              <Input
-                id="c-subj"
-                required
-                value={subjectName}
-                onChange={(e) => setSubjectName(e.target.value)}
-                placeholder="Contoh: Algoritma & Pemrograman"
-              />
-              {subjectStats.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                  <span className="text-muted-foreground text-xs">
-                    Pilih cepat:
-                  </span>
-                  {subjectStats.map((s) => (
-                    <button
-                      key={s.name}
-                      type="button"
-                      onClick={() => handlePickExistingSubject(s.name)}
-                      className={`rounded-md border px-2 py-0.5 text-xs transition-colors cursor-pointer ${
-                        subjectName === s.name
-                          ? 'bg-secondary text-secondary-foreground font-medium'
-                          : 'text-muted-foreground hover:text-foreground'
-                      }`}
-                    >
-                      {s.name}
-                    </button>
-                  ))}
-                </div>
-              )}
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="space-y-2">
+                <Label>Cawu</Label>
+                <Select value={formCawu} onValueChange={setFormCawu}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CAWU_LIST.map((c) => (
+                      <SelectItem key={c} value={String(c)}>
+                        Cawu {c}
+                        {c === activeCawu ? ' (Aktif)' : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2 sm:col-span-2">
+                <Label htmlFor="c-subj">Mata Kuliah</Label>
+                <Input
+                  id="c-subj"
+                  required
+                  value={subjectName}
+                  onChange={(e) => setSubjectName(e.target.value)}
+                  placeholder="Contoh: Algoritma & Pemrograman"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-muted-foreground text-xs">
+                Matkul PPTI 26:
+              </span>
+              {Array.from(
+                new Set([
+                  ...PPTI26_OFFICIAL_SUBJECTS,
+                  ...subjectStats.map((s) => s.name),
+                ])
+              ).map((subjName) => (
+                <button
+                  key={subjName}
+                  type="button"
+                  onClick={() => handlePickExistingSubject(subjName)}
+                  className={`rounded-md border px-2 py-0.5 text-xs transition-colors cursor-pointer ${
+                    subjectName === subjName
+                      ? 'bg-secondary text-secondary-foreground font-medium'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {subjName}
+                </button>
+              ))}
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">

@@ -13,6 +13,7 @@ import {
   LogOut,
   Loader2,
   Command,
+  CalendarRange,
   ListTodo,
   BookOpen,
   Clock,
@@ -68,6 +69,7 @@ import { ThemeToggle } from './theme-toggle'
 export interface SidebarDataProps {
   profile: Profile
   classNameTitle: string
+  activeCawu?: number
   pendingAdminCount: number
   pendingTaskCount?: number
 }
@@ -80,6 +82,7 @@ interface RouteMeta {
 const ROUTE_META: Record<string, RouteMeta> = {
   '/': { group: 'Utama', title: 'Beranda' },
   '/waktu': { group: 'Utama', title: 'Waktu Sekarang' },
+  '/kalender': { group: 'Akademik', title: 'Kalender Pendidikan PPTI 26' },
   '/tugas': { group: 'Akademik', title: 'Tugas & Reminder' },
   '/kurikulum': { group: 'Akademik', title: 'Catatan Kurikulum' },
   '/kas': { group: 'Keuangan Kas', title: 'Buku Kas & Anggaran' },
@@ -108,6 +111,7 @@ interface NavItemDef {
 export function SidebarContentList({
   profile,
   classNameTitle,
+  activeCawu = 1,
   pendingAdminCount,
   pendingTaskCount = 0,
   onNavigate,
@@ -196,6 +200,11 @@ export function SidebarContentList({
       label: 'Akademik',
       items: [
         {
+          href: '/kalender',
+          label: 'Kalender Pendidikan',
+          icon: CalendarRange,
+        },
+        {
           href: '/tugas',
           label: 'Tugas & Reminder',
           icon: ListTodo,
@@ -274,7 +283,7 @@ export function SidebarContentList({
               {classNameTitle}
             </span>
             <span className="text-muted-foreground truncate text-[11px]">
-              Super App Kelas
+              Super App &bull; Cawu {activeCawu}
             </span>
           </div>
         </Link>

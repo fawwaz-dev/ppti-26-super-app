@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { requireProfile } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { isStaffRole } from '@/lib/utils'
+import { isStaffRole, normalizeCawu } from '@/lib/utils'
 import { AppShellFrame, SidebarContentList } from '@/components/sidebar-nav'
 import { Skeleton } from '@/components/ui/skeleton'
 
@@ -9,32 +9,46 @@ async function SidebarServerSlot() {
   const profile = await requireProfile()
   const supabase = await createClient()
 
-  const [{ data: tasksData }, { data: myDoneData }, staffCounts] =
-    await Promise.all([
-      supabase.from('class_tasks').select('id'),
-      supabase
-        .from('task_completions')
-        .select('task_id')
-        .eq('user_id', profile.id),
-      isStaffRole(profile.role)
-        ? Promise.all([
-            supabase
-              .from('income_submissions')
-              .select('*', { count: 'exact', head: true })
-              .eq('status', 'pending'),
-            supabase
-              .from('expense_requests')
-              .select('*', { count: 'exact', head: true })
-              .in('status', ['pending', 'receipt_uploaded']),
-          ])
-        : Promise.resolve([{ count: 0 }, { count: 0 }]),
-    ])
+  const [
+    { data: settingsData },
+    { data: tasksData },
+    { data: myDoneData },
+    staffCounts,
+  ] = await Promise.all([
+    supabase.from('class_settings').select('active_cawu').eq('id', 1).maybeSingle(),
+    supabase.from('class_tasks').select('id, cawu, scope'),
+    supabase
+      .from('task_completions')
+      .select('task_id')
+      .eq('user_id', profile.id),
+    isStaffRole(profile.role)
+      ? Promise.all([
+          supabase
+            .from('income_submissions')
+            .select('*', { count: 'exact', head: true })
+            .eq('status', 'pending'),
+          supabase
+            .from('expense_requests')
+            .select('*', { count: 'exact', head: true })
+            .in('status', ['pending', 'receipt_uploaded']),
+        ])
+      : Promise.resolve([{ count: 0 }, { count: 0 }]),
+  ])
+
+  const activeCawu = normalizeCawu(
+    (settingsData as { active_cawu?: number | null } | null)?.active_cawu,
+    1
+  )
 
   const doneSet = new Set(
     ((myDoneData ?? []) as { task_id: string }[]).map((d) => d.task_id)
   )
-  const pendingTaskCount = ((tasksData ?? []) as { id: string }[]).filter(
-    (t) => !doneSet.has(t.id)
+  const pendingTaskCount = (
+    (tasksData ?? []) as { id: string; cawu?: number | null; scope?: string }[]
+  ).filter(
+    (t) =>
+      !doneSet.has(t.id) &&
+      (t.scope === 'personal' || normalizeCawu(t.cawu, 1) === activeCawu)
   ).length
 
   const pendingAdminCount =
@@ -44,6 +58,7 @@ async function SidebarServerSlot() {
     <SidebarContentList
       profile={profile}
       classNameTitle="PPTI 26"
+      activeCawu={activeCawu}
       pendingAdminCount={pendingAdminCount}
       pendingTaskCount={pendingTaskCount}
     />

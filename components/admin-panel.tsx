@@ -34,11 +34,13 @@ import type {
   Profile,
 } from '@/lib/types'
 import {
+  CAWU_LIST,
   formatDateId,
   formatRupiah,
   getEnabledPaymentMethods,
   getInitials,
   INCOME_CATEGORY_LABELS,
+  normalizeCawu,
   PAYMENT_METHOD_LABELS,
   PERIOD_TYPE_LABELS,
 } from '@/lib/utils'
@@ -160,6 +162,9 @@ export function AdminPanel({
   )
   const [defaultKasAmount, setDefaultKasAmount] = useState(
     String(settings?.default_kas_amount ?? 10000)
+  )
+  const [activeCawu, setActiveCawu] = useState(
+    String(normalizeCawu(settings?.active_cawu, 1))
   )
   const [enabledMethods, setEnabledMethods] = useState<PaymentMethod[]>(
     getEnabledPaymentMethods(settings)
@@ -342,6 +347,7 @@ export function AdminPanel({
         accountNumber,
         accountHolder,
         defaultKasAmount: Number(defaultKasAmount),
+        activeCawu: Number(activeCawu),
         qrisUrl,
         enabledPaymentMethods: enabledMethods,
       })
@@ -992,25 +998,46 @@ export function AdminPanel({
           <div className="mx-auto max-w-2xl">
             <Card>
               <CardHeader>
-                <CardTitle>Identitas Kelas, Rekening &amp; QRIS</CardTitle>
+                <CardTitle>
+                  Identitas Kelas, Cawu Aktif, Rekening &amp; QRIS
+                </CardTitle>
                 <CardDescription>
-                  Ditampilkan pada Langkah 2 halaman Bayar Kas anggota
+                  Mengatur Cawu berjalan default serta informasi pembayaran kas
+                  kelas
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleSaveSettings} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="s-name">Nama Kelas / Organisasi</Label>
-                    <Input
-                      id="s-name"
-                      required
-                      value={className}
-                      onChange={(e) => setClassName(e.target.value)}
-                    />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="s-name">Nama Kelas / Organisasi</Label>
+                      <Input
+                        id="s-name"
+                        required
+                        value={className}
+                        onChange={(e) => setClassName(e.target.value)}
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label>Cawu Aktif Saat Ini</Label>
+                      <Select value={activeCawu} onValueChange={setActiveCawu}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {CAWU_LIST.map((c) => (
+                            <SelectItem key={c} value={String(c)}>
+                              Cawu {c}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="s-sub">Subjudul / Semester</Label>
+                    <Label htmlFor="s-sub">Subjudul / Deskripsi Kelas</Label>
                     <Input
                       id="s-sub"
                       value={classSubtitle}

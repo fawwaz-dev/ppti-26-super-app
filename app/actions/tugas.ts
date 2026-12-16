@@ -3,10 +3,11 @@
 import { revalidatePath } from 'next/cache'
 import { requireProfile } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
-import { canManageClassTasks } from '@/lib/utils'
+import { canManageClassTasks, normalizeCawu } from '@/lib/utils'
 import type { TaskCategory, TaskPriority, TaskScope } from '@/lib/types'
 
 export interface TaskFormInput {
+  cawu: number | null
   scope: TaskScope
   category: TaskCategory
   priority: TaskPriority
@@ -30,6 +31,7 @@ const VALID_PRIORITIES: TaskPriority[] = ['normal', 'high', 'urgent']
 function validateTaskInput(input: TaskFormInput): {
   error?: string
   cleaned?: {
+    cawu: number | null
     scope: TaskScope
     category: TaskCategory
     priority: TaskPriority
@@ -48,6 +50,10 @@ function validateTaskInput(input: TaskFormInput): {
   const scope: TaskScope = VALID_SCOPES.includes(input.scope)
     ? input.scope
     : 'class'
+  const cawu =
+    scope === 'personal' && input.cawu === null
+      ? null
+      : normalizeCawu(input.cawu, 1)
   const category: TaskCategory = VALID_CATEGORIES.includes(input.category)
     ? input.category
     : 'tugas'
@@ -80,6 +86,7 @@ function validateTaskInput(input: TaskFormInput): {
 
   return {
     cleaned: {
+      cawu,
       scope,
       category,
       priority,
@@ -93,11 +100,14 @@ function validateTaskInput(input: TaskFormInput): {
 }
 
 function formatTaskDbError(message: string): string {
+  if (message.includes('cawu')) {
+    return 'Kolom cawu belum diaktifkan. Jalankan script supabase/migrations/20261206_cawu_academic_term.sql di Supabase SQL Editor terlebih dahulu.'
+  }
   if (
     (message.includes('class_tasks') || message.includes('task_completions')) &&
     (message.includes('does not exist') || message.includes('schema cache'))
   ) {
-    return 'Tabel tugas belum diaktifkan. Jalankan script supabase/migrations/20261205_tasks_and_reminders.sql di Supabase SQL Editor terlebih dahulu.'
+    return 'Tabel tugas belum diaktifkan. Jalankan script supabase/migrations/20261205_five_roles_rbac.sql di Supabase SQL Editor terlebih dahulu.'
   }
   return message
 }

@@ -1,8 +1,10 @@
 import { Suspense } from 'react'
 import { requireProfile } from '@/lib/auth'
+import { loadCalendarEvents, toWibDateKey } from '@/lib/calendar-events'
 import { loadEngagementForTargets } from '@/lib/engagement-server'
 import { createClient } from '@/lib/supabase/server'
-import { canManageCurriculum } from '@/lib/utils'
+import { getServerNowMs } from '@/lib/task-utils'
+import { canManageCurriculum, normalizeCawu } from '@/lib/utils'
 import type { CurriculumNote, Profile } from '@/lib/types'
 import { Skeleton } from '@/components/ui/skeleton'
 import { KurikulumClient } from '@/components/kurikulum-client'
@@ -10,17 +12,29 @@ import { KurikulumClient } from '@/components/kurikulum-client'
 async function KurikulumContent() {
   const profile = await requireProfile()
   const supabase = await createClient()
+  const nowMs = getServerNowMs()
 
-  const [{ data: rawNotes, error: notesError }, { data: profilesData }] =
-    await Promise.all([
-      supabase
-        .from('curriculum_notes')
-        .select('*')
-        .order('session_date', { ascending: false, nullsFirst: false })
-        .order('session_number', { ascending: false, nullsFirst: false })
-        .order('created_at', { ascending: false }),
-      supabase.from('profiles').select('id, full_name, email, role'),
-    ])
+  const [
+    { data: settingsData },
+    { data: rawNotes, error: notesError },
+    { data: profilesData },
+    calendarEvents,
+  ] = await Promise.all([
+    supabase.from('class_settings').select('active_cawu').eq('id', 1).maybeSingle(),
+    supabase
+      .from('curriculum_notes')
+      .select('*')
+      .order('session_date', { ascending: false, nullsFirst: false })
+      .order('session_number', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false }),
+    supabase.from('profiles').select('id, full_name, email, role'),
+    loadCalendarEvents(supabase, profile.id, nowMs),
+  ])
+
+  const activeCawu = normalizeCawu(
+    (settingsData as { active_cawu?: number | null } | null)?.active_cawu,
+    1
+  )
 
   const dbTableMissing = Boolean(
     notesError &&
@@ -57,9 +71,16 @@ async function KurikulumContent() {
     comments: commentsByTarget.get(note.id) ?? [],
   }))
 
+  const todayKey =
+    toWibDateKey(new Date(nowMs).toISOString()) ?? '2026-12-06'
+
   return (
     <KurikulumClient
       notes={enrichedNotes}
+      activeCawu={activeCawu}
+      calendarEvents={calendarEvents}
+      todayKey={todayKey}
+      initialNowMs={nowMs}
       currentUserId={profile.id}
       isSuperAdmin={profile.role === 'admin'}
       canManage={canManageCurriculum(profile.role)}

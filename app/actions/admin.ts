@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireProfile, requireStaff } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { normalizeCawu } from '@/lib/utils'
 import type { PaymentMethod, PeriodType, Profile, UserRole } from '@/lib/types'
 
 const MISSING_SERVICE_ROLE_MSG =
@@ -267,6 +268,7 @@ export async function updateClassSettingsAction(input: {
   accountNumber: string
   accountHolder: string
   defaultKasAmount: number
+  activeCawu?: number
   qrisUrl: string | null
   enabledPaymentMethods: PaymentMethod[]
 }): Promise<{ error?: string; success?: string }> {
@@ -297,12 +299,19 @@ export async function updateClassSettingsAction(input: {
       Number.isFinite(input.defaultKasAmount) && input.defaultKasAmount >= 0
         ? input.defaultKasAmount
         : 10000,
+    active_cawu: normalizeCawu(input.activeCawu, 1),
     qris_url: input.qrisUrl,
     enabled_payment_methods: cleanMethods,
     updated_at: new Date().toISOString(),
   })
 
   if (error) {
+    if (error.message.includes('active_cawu')) {
+      return {
+        error:
+          'Jalankan script supabase/migrations/20261206_cawu_academic_term.sql di Supabase SQL Editor untuk mengaktifkan pengaturan Cawu Aktif.',
+      }
+    }
     if (error.message.includes('enabled_payment_methods')) {
       return {
         error:

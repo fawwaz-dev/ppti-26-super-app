@@ -39,7 +39,7 @@ import type {
   TaskPriority,
   TaskScope,
 } from '@/lib/types'
-import { cn } from '@/lib/utils'
+import { CAWU_LIST, cn, normalizeCawu } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -68,6 +68,7 @@ import { ModuleCalendarCard } from './module-calendar'
 
 interface TugasClientProps {
   tasks: ClassTask[]
+  activeCawu: number
   knownSubjects: string[]
   calendarEvents: CalendarEventItem[]
   todayKey: string
@@ -82,6 +83,7 @@ type FilterTab = 'pending' | 'class' | 'personal' | 'completed'
 
 export function TugasClient({
   tasks,
+  activeCawu,
   knownSubjects,
   calendarEvents,
   todayKey,
@@ -91,6 +93,7 @@ export function TugasClient({
   initialNowMs,
   dbTableMissing = false,
 }: TugasClientProps) {
+  const [selectedCawu, setSelectedCawu] = useState<string>(String(activeCawu))
   const [tab, setTab] = useState<FilterTab>('pending')
   const [query, setQuery] = useState('')
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
@@ -105,6 +108,7 @@ export function TugasClient({
   // Add / Edit Dialog state
   const [formOpen, setFormOpen] = useState(false)
   const [editingTask, setEditingTask] = useState<ClassTask | null>(null)
+  const [formCawu, setFormCawu] = useState<string>(String(activeCawu))
   const [scope, setScope] = useState<TaskScope>('class')
   const [category, setCategory] = useState<TaskCategory>('tugas')
   const [priority, setPriority] = useState<TaskPriority>('normal')
@@ -158,6 +162,18 @@ export function TugasClient({
     })
   }, [tasks, optimisticMap])
 
+  // Filter berdasarkan Cawu (To-Do Pribadi tetap tampil kecuali memilih Cawu spesifik pada tugas kelas)
+  const cawuScopedTasks = useMemo(() => {
+    if (selectedCawu === 'all') return resolvedTasks
+    const targetCawu = normalizeCawu(selectedCawu, activeCawu)
+    return resolvedTasks.filter((t) => {
+      if (t.scope === 'personal') {
+        return !t.cawu || normalizeCawu(t.cawu, targetCawu) === targetCawu
+      }
+      return normalizeCawu(t.cawu, 1) === targetCawu
+    })
+  }, [resolvedTasks, selectedCawu, activeCawu])
+
   const counts = useMemo(() => {
     let pending = 0
     let completed = 0
@@ -165,7 +181,7 @@ export function TugasClient({
     let personalCount = 0
     let urgentSoon = 0
 
-    for (const t of resolvedTasks) {
+    for (const t of cawuScopedTasks) {
       if (t.is_completed_by_me) {
         completed++
       } else {
@@ -180,7 +196,7 @@ export function TugasClient({
     }
 
     return { pending, completed, classCount, personalCount, urgentSoon }
-  }, [resolvedTasks, nowMs])
+  }, [cawuScopedTasks, nowMs])
 
   const allSuggestions = useMemo(() => {
     const set = new Set<string>(knownSubjects)
@@ -192,7 +208,8 @@ export function TugasClient({
 
   const filteredTasks = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const list = resolvedTasks.filter((t) => {
+    const source = selectedDate ? resolvedTasks : cawuScopedTasks
+    const list = source.filter((t) => {
       if (selectedDate) {
         if (toWibDateKey(t.due_at) !== selectedDate) return false
       } else {
@@ -222,7 +239,7 @@ export function TugasClient({
       if (!a.due_at && b.due_at) return 1
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     })
-  }, [resolvedTasks, tab, query, selectedDate])
+  }, [resolvedTasks, cawuScopedTasks, tab, query, selectedDate])
 
   async function handleEnableNotifications() {
     if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -267,6 +284,7 @@ export function TugasClient({
 
   function openCreateDialog() {
     setEditingTask(null)
+    setFormCawu(selectedCawu === 'all' ? String(activeCawu) : selectedCawu)
     setScope(
       canManageClass ? (tab === 'personal' ? 'personal' : 'class') : 'personal'
     )
@@ -282,6 +300,7 @@ export function TugasClient({
 
   function openEditDialog(task: ClassTask) {
     setEditingTask(task)
+    setFormCawu(String(normalizeCawu(task.cawu, activeCawu)))
     setScope(task.scope)
     setCategory(task.category)
     setPriority(task.priority)
@@ -299,6 +318,7 @@ export function TugasClient({
     try {
       const dueAtIso = dueLocal ? new Date(dueLocal).toISOString() : null
       const payload = {
+        cawu: scope === 'class' ? Number(formCawu) : null,
         scope,
         category,
         priority,
@@ -439,40 +459,63 @@ export function TugasClient({
       <div className="grid items-start gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-8">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <Tabs
-              value={tab}
-              onValueChange={(v) => {
-                setSelectedDate(null)
-                setTab(v as FilterTab)
-              }}
-            >
-              <TabsList className="h-auto flex-wrap sm:h-9">
-                <TabsTrigger value="pending">
-                  Belum Selesai ({counts.pending})
-                </TabsTrigger>
-                <TabsTrigger value="class">
-                  Kelas ({counts.classCount})
-                </TabsTrigger>
-                <TabsTrigger value="personal">
-                  Pribadi ({counts.personalCount})
-                </TabsTrigger>
-                <TabsTrigger value="completed">
-                  Selesai ({counts.completed})
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
+            <div className="w-full sm:w-44">
+              <Select
+                value={selectedCawu}
+                onValueChange={(val) => {
+                  setSelectedDate(null)
+                  setSelectedCawu(val)
+                }}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="Pilih Cawu" />
+                </SelectTrigger>
+                <SelectContent>
+                  {CAWU_LIST.map((c) => (
+                    <SelectItem key={c} value={String(c)}>
+                      Cawu {c}
+                      {c === activeCawu ? ' (Aktif)' : ''}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value="all">Semua Cawu</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-            <div className="relative w-full sm:w-56">
+            <div className="relative w-full sm:w-60">
               <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
               <Input
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Cari tugas..."
+                placeholder="Cari tugas atau matkul..."
                 className="h-9 pl-9"
               />
             </div>
           </div>
+
+          <Tabs
+            value={tab}
+            onValueChange={(v) => {
+              setSelectedDate(null)
+              setTab(v as FilterTab)
+            }}
+          >
+            <TabsList className="h-auto flex-wrap sm:h-9">
+              <TabsTrigger value="pending">
+                Belum Selesai ({counts.pending})
+              </TabsTrigger>
+              <TabsTrigger value="class">
+                Kelas ({counts.classCount})
+              </TabsTrigger>
+              <TabsTrigger value="personal">
+                Pribadi ({counts.personalCount})
+              </TabsTrigger>
+              <TabsTrigger value="completed">
+                Selesai ({counts.completed})
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
 
           {selectedDate && (
             <div className="bg-muted/40 flex items-center justify-between gap-2 rounded-lg border px-3.5 py-2 text-xs">
@@ -542,6 +585,11 @@ export function TugasClient({
                       {/* Baris Meta Badges & Tombol Edit/Hapus */}
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-1.5">
+                          {task.scope === 'class' && (
+                            <Badge variant="outline" className="font-normal">
+                              Cawu {normalizeCawu(task.cawu, 1)}
+                            </Badge>
+                          )}
                           <Badge variant="secondary">
                             {TASK_CATEGORY_LABELS[task.category]}
                           </Badge>
@@ -725,7 +773,11 @@ export function TugasClient({
             <div
               className={cn(
                 'grid gap-4',
-                canManageClass ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+                canManageClass && scope === 'class'
+                  ? 'sm:grid-cols-4'
+                  : canManageClass
+                    ? 'sm:grid-cols-3'
+                    : 'sm:grid-cols-2'
               )}
             >
               {canManageClass && (
@@ -741,6 +793,25 @@ export function TugasClient({
                     <SelectContent>
                       <SelectItem value="class">Kelas PPTI 26</SelectItem>
                       <SelectItem value="personal">To-Do Pribadi</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              {canManageClass && scope === 'class' && (
+                <div className="space-y-2">
+                  <Label>Cawu</Label>
+                  <Select value={formCawu} onValueChange={setFormCawu}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CAWU_LIST.map((c) => (
+                        <SelectItem key={c} value={String(c)}>
+                          Cawu {c}
+                          {c === activeCawu ? ' (Aktif)' : ''}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>
