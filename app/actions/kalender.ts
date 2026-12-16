@@ -23,6 +23,7 @@ const VALID_EVENT_TYPES: AcademicEventType[] = [
   'ujian',
   'libur',
   'pengganti',
+  'self_learning',
   'kegiatan',
 ]
 

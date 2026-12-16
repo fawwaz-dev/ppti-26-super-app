@@ -17,7 +17,10 @@ import {
 } from 'lucide-react'
 import { requireProfile } from '@/lib/auth'
 import { toWibDateKey } from '@/lib/calendar-events'
-import { getPpti26SessionsForDate } from '@/lib/ppti26-schedule'
+import {
+  getPpti26SessionsForDate,
+  isBuiltinPpti26Holiday,
+} from '@/lib/ppti26-schedule'
 import { createClient } from '@/lib/supabase/server'
 import {
   cn,
@@ -148,6 +151,7 @@ async function HomeOverviewContent() {
   const nowMs = getServerNowMs()
   const todayWibKey =
     toWibDateKey(new Date(nowMs).toISOString()) ?? '2026-12-16'
+  const todayHoliday = isBuiltinPpti26Holiday(todayWibKey)
   const todayClasses = getPpti26SessionsForDate(todayWibKey)
   const activeCawu = normalizeCawu(
     (settingsData as { active_cawu?: number | null } | null)?.active_cawu,
@@ -416,7 +420,11 @@ async function HomeOverviewContent() {
         </CardHeader>
 
         <CardContent>
-          {todayClasses.length === 0 ? (
+          {todayHoliday ? (
+            <p className="text-sm font-medium text-rose-600 dark:text-rose-400">
+              Libur Akademik Hari Ini: {todayHoliday.title}
+            </p>
+          ) : todayClasses.length === 0 ? (
             <p className="text-muted-foreground text-sm">
               Tidak ada sesi kuliah terjadwal hari ini (akhir pekan / waktu
               pembelajaran mandiri Beelingua).
@@ -433,8 +441,8 @@ async function HomeOverviewContent() {
                     <Badge variant="secondary" className="text-[11px]">
                       Shift {cls.shift}
                     </Badge>
-                    <span className="text-muted-foreground text-[11px]">
-                      {cls.sessionCategory}
+                    <span className="text-muted-foreground font-mono text-[11px] tabular-nums">
+                      {cls.timeRange} WIB
                     </span>
                   </div>
                   <p className="text-sm font-semibold">{cls.displayTitle}</p>

@@ -25,10 +25,14 @@ import {
 import type { CalendarEventItem } from '@/lib/calendar-events'
 import {
   getPpti26SessionsForDate,
+  getShiftTimeLabel,
+  PPTI26_BUILTIN_ACADEMIC_EVENTS,
+  PPTI26_END_DATE,
   PPTI26_OFFICIAL_SUBJECTS,
   PPTI26_PERIOD_LABEL,
   PPTI26_SCHEDULE,
   PPTI26_SEMESTER_LABEL,
+  PPTI26_SHIFT_TIMES,
   PPTI26_START_DATE,
   type Ppti26ScheduleSession,
 } from '@/lib/ppti26-schedule'
@@ -100,28 +104,12 @@ const MONTHS_ID = [
 
 const EVENT_TYPE_LABELS: Record<AcademicEventType, string> = {
   milestone: 'Milestone Akademik',
-  ujian: 'Ujian (UTS / UAS / Kuis)',
+  ujian: 'Ujian (UTS / UAS / Evaluasi)',
   libur: 'Libur Perkuliahan',
-  pengganti: 'Kelas Pengganti / Tambahan',
-  kegiatan: 'Kegiatan PPTI 26',
+  pengganti: 'Kelas Pengganti (KP)',
+  self_learning: 'Self Learning (SL) / Mandiri',
+  kegiatan: 'Kegiatan PPTI',
 }
-
-const BUILTIN_MILESTONES: AcademicEvent[] = [
-  {
-    id: 'builtin-start-cawu2',
-    cawu: 2,
-    title: 'Awal Perkuliahan Semester 2 (Cawu 2) — PPTI BCA Batch 26',
-    event_type: 'milestone',
-    start_date: PPTI26_START_DATE,
-    end_date: PPTI26_START_DATE,
-    shift: null,
-    course_name: null,
-    lecturer_name: null,
-    notes: 'Mulai jadwal kuliah efektif periode 14 Desember 2026 s/d 2027.',
-    created_by: null,
-    created_at: '2026-12-01T00:00:00Z',
-  },
-]
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0')
@@ -179,7 +167,7 @@ export function KalenderPendidikanClient({
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const allAcademicEvents = useMemo(
-    () => [...BUILTIN_MILESTONES, ...academicEvents],
+    () => [...PPTI26_BUILTIN_ACADEMIC_EVENTS, ...academicEvents],
     [academicEvents]
   )
 
@@ -333,6 +321,7 @@ export function KalenderPendidikanClient({
       'SKS P',
       'Hari',
       'Shift',
+      'Waktu (WIB)',
       'Kode Dosen / Asisten',
       'Binusian ID',
       'Nama Pengajar',
@@ -347,6 +336,7 @@ export function KalenderPendidikanClient({
       String(s.sksPractice || ''),
       s.dayName,
       s.shift ? `Shift ${s.shift}` : '-',
+      `"${s.timeRange ?? '-'}"`,
       `"${s.lecturers.map((l) => l.code ?? '-').join(' / ')}"`,
       `"${s.lecturers.map((l) => l.binusianId ?? '-').join(' / ')}"`,
       `"${s.lecturers.map((l) => l.name).join(' & ')}"`,
@@ -414,10 +404,10 @@ export function KalenderPendidikanClient({
 
         <div className="space-y-1">
           <span className="text-muted-foreground text-xs">
-            Mulai Perkuliahan
+            Rentang Perkuliahan
           </span>
           <p className="text-lg font-semibold tracking-[-0.02em]">
-            14 Des 2026
+            14 Des 26 – 30 Mei 27
           </p>
         </div>
 
@@ -441,6 +431,20 @@ export function KalenderPendidikanClient({
             </span>
           </p>
         </div>
+      </div>
+
+      {/* 2B. REFERENSI JAM SHIFT RESMI PPTI */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border px-4 py-3 text-xs">
+        <span className="text-foreground inline-flex items-center gap-1.5 font-semibold">
+          <Clock className="size-3.5" />
+          Waktu Shift Resmi:
+        </span>
+        {PPTI26_SHIFT_TIMES.map((st) => (
+          <span key={st.shift} className="text-muted-foreground">
+            <strong className="text-foreground font-medium">{st.shift}</strong>:{' '}
+            <span className="font-mono tabular-nums">{st.time} WIB</span>
+          </span>
+        ))}
       </div>
 
       {/* 3. TIGA TAMPILAN UTAMA: KALENDER BULANAN, JADWAL MINGGUAN, ALOKASI DOSEN */}
@@ -531,6 +535,9 @@ export function KalenderPendidikanClient({
                     const hasExam = dayAcad.some(
                       (e) => e.event_type === 'ujian'
                     )
+                    const hasSelfLearning = dayAcad.some(
+                      (e) => e.event_type === 'self_learning'
+                    )
                     const hasMilestone = dayAcad.some(
                       (e) =>
                         e.event_type === 'milestone' ||
@@ -586,7 +593,13 @@ export function KalenderPendidikanClient({
                             {hasMilestone && (
                               <span
                                 className="size-1.5 rounded-full bg-violet-500"
-                                title="Agenda Pendidikan"
+                                title="Kelas Pengganti (KP) / Kegiatan"
+                              />
+                            )}
+                            {hasSelfLearning && (
+                              <span
+                                className="size-1.5 rounded-full bg-sky-500"
+                                title="Self Learning (SL)"
                               />
                             )}
                             {hasTask && (
@@ -635,7 +648,11 @@ export function KalenderPendidikanClient({
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="size-2 rounded-full bg-violet-500" />
-                    Milestone / Pengganti
+                    Kelas Pengganti (KP) / Kegiatan
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="size-2 rounded-full bg-sky-500" />
+                    Self Learning (SL)
                   </span>
                   <span className="inline-flex items-center gap-1.5">
                     <span className="size-2 rounded-full bg-amber-500" />
@@ -692,6 +709,9 @@ export function KalenderPendidikanClient({
                               {ev.shift && (
                                 <Badge variant="outline">
                                   Shift {ev.shift}
+                                  {getShiftTimeLabel(ev.shift)
+                                    ? ` (${getShiftTimeLabel(ev.shift)})`
+                                    : ''}
                                 </Badge>
                               )}
                             </div>
@@ -743,10 +763,11 @@ export function KalenderPendidikanClient({
                     <div className="rounded-lg border border-dashed p-4 text-center text-xs text-rose-600 dark:text-rose-400">
                       Libur Perkuliahan — Tidak ada sesi kelas rutin hari ini.
                     </div>
-                  ) : selectedDate < PPTI26_START_DATE ? (
+                  ) : selectedDate < PPTI26_START_DATE ||
+                    selectedDate > PPTI26_END_DATE ? (
                     <div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">
-                      Periode perkuliahan Semester 2 (Cawu 2) PPTI 26 dimulai
-                      pada <strong>14 Desember 2026</strong>.
+                      Periode perkuliahan Semester 2 (Cawu 2) PPTI 26 berlangsung{' '}
+                      <strong>14 Desember 2026 – 30 Mei 2027</strong>.
                     </div>
                   ) : selectedDayRegularClasses.length === 0 ? (
                     <div className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-xs">
@@ -761,9 +782,16 @@ export function KalenderPendidikanClient({
                           className="space-y-1.5 rounded-lg border p-3.5"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <Badge variant="secondary">
-                              Shift {cls.shift}
-                            </Badge>
+                            <div className="flex items-center gap-1.5">
+                              <Badge variant="secondary">
+                                Shift {cls.shift}
+                              </Badge>
+                              {cls.timeRange && (
+                                <span className="text-muted-foreground font-mono text-xs tabular-nums">
+                                  {cls.timeRange} WIB
+                                </span>
+                              )}
+                            </div>
                             <div className="flex items-center gap-1.5">
                               <Badge variant="outline" className="font-normal">
                                 {cls.sessionCategory}
@@ -869,13 +897,20 @@ export function KalenderPendidikanClient({
                         key={cls.id}
                         className="bg-card space-y-2 rounded-lg border p-3"
                       >
-                        <div className="flex items-center justify-between gap-1.5">
-                          <Badge variant="secondary" className="text-[11px]">
-                            Shift {cls.shift}
-                          </Badge>
-                          <span className="text-muted-foreground text-[11px]">
-                            {cls.sessionCategory}
-                          </span>
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between gap-1.5">
+                            <Badge variant="secondary" className="text-[11px]">
+                              Shift {cls.shift}
+                            </Badge>
+                            <span className="text-muted-foreground text-[11px]">
+                              {cls.sessionCategory}
+                            </span>
+                          </div>
+                          {cls.timeRange && (
+                            <p className="text-muted-foreground font-mono text-[11px] tabular-nums">
+                              {cls.timeRange} WIB
+                            </p>
+                          )}
                         </div>
 
                         <div className="space-y-0.5">
@@ -971,7 +1006,8 @@ export function KalenderPendidikanClient({
                         <div className="space-y-0.5 text-xs">
                           <p className="font-medium">{row.dayName}</p>
                           <p className="text-muted-foreground">
-                            Shift {row.shift}
+                            Shift {row.shift}{' '}
+                            {row.timeRange ? `(${row.timeRange})` : ''}
                           </p>
                         </div>
                       ) : (
@@ -1040,16 +1076,19 @@ export function KalenderPendidikanClient({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="ujian">
-                      Ujian (UTS / UAS / Kuis)
+                      Ujian (UTS / UAS / Evaluasi)
                     </SelectItem>
                     <SelectItem value="libur">Libur Perkuliahan</SelectItem>
                     <SelectItem value="pengganti">
-                      Kelas Pengganti / Tambahan
+                      Kelas Pengganti (KP) / Minggu KP
                     </SelectItem>
+                    <SelectItem value="self_learning">
+                      Self Learning (SL) / Belajar Mandiri
+                    </SelectItem>
+                    <SelectItem value="kegiatan">Kegiatan PPTI</SelectItem>
                     <SelectItem value="milestone">
                       Milestone Akademik
                     </SelectItem>
-                    <SelectItem value="kegiatan">Kegiatan PPTI 26</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

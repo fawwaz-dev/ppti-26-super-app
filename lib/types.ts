@@ -173,6 +173,7 @@ export type AcademicEventType =
   | 'ujian'
   | 'libur'
   | 'pengganti'
+  | 'self_learning'
   | 'kegiatan'
 
 export interface AcademicEvent {

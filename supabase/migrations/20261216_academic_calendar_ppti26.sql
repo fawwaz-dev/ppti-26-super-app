@@ -20,7 +20,7 @@ create table if not exists public.academic_events (
   id uuid default gen_random_uuid() primary key,
   cawu int not null default 2 check (cawu between 1 and 8),
   title text not null,
-  event_type text check (event_type in ('milestone', 'ujian', 'libur', 'pengganti', 'kegiatan')) default 'milestone' not null,
+  event_type text check (event_type in ('milestone', 'ujian', 'libur', 'pengganti', 'self_learning', 'kegiatan')) default 'milestone' not null,
   start_date date not null,
   end_date date not null,
   shift text,

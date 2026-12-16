@@ -1,3 +1,5 @@
+import type { AcademicEvent } from './types'
+
 export type SessionCategory = 'Teori' | 'Tutorial' | 'Praktikum Lab' | 'Mandiri'
 
 export interface Ppti26Lecturer {
@@ -12,6 +14,7 @@ export interface Ppti26ScheduleSession {
   cawu: number
   periodLabel: string
   startDate: string // YYYY-MM-DD
+  endDate: string // YYYY-MM-DD
   courseCode: string | null
   courseName: string
   displayTitle: string
@@ -21,17 +24,93 @@ export interface Ppti26ScheduleSession {
   dayOfWeek: 1 | 2 | 3 | 4 | 5 | null // 1 = Senin .. 5 = Jumat
   dayName: 'Senin' | 'Selasa' | 'Rabu' | 'Kamis' | 'Jumat' | 'Mandiri'
   shift: string | null
+  timeRange: string | null
   shiftOrder: number
   lecturers: Ppti26Lecturer[]
 }
 
 /**
- * Data resmi Alokasi Dosen & Jadwal Perkuliahan khusus PPTI BCA Batch 26
- * Semester 2 / Cawu 2 — Periode: Mulai 14 Desember 2026 s/d 2027
+ * Jam Resmi Shift Perkuliahan PPTI BCA (Kalender Akademik Semester 2 / Cawu 2)
  */
-export const PPTI26_PERIOD_LABEL = '14 Desember 2026 s/d 2027'
+export const PPTI26_SHIFT_TIMES: {
+  shift: string
+  time: string
+}[] = [
+  { shift: 'Shift 1', time: '08:00 – 09:30' },
+  { shift: 'Shift 2', time: '10:00 – 11:30' },
+  { shift: 'Shift 3', time: '13:00 – 14:30' },
+  { shift: 'Shift 4', time: '15:00 – 16:30' },
+]
+
+export function getShiftTimeLabel(shift: string | null | undefined): string | null {
+  if (!shift) return null
+  const clean = shift.trim()
+  if (clean === '1') return '08:00 – 09:30'
+  if (clean === '2') return '10:00 – 11:30'
+  if (clean === '3') return '13:00 – 14:30'
+  if (clean === '4') return '15:00 – 16:30'
+  if (clean === '1-2') return '08:00 – 11:30'
+  if (clean === '2-3') return '10:00 – 14:30'
+  if (clean === '3-4') return '13:00 – 16:30'
+  return null
+}
+
+/**
+ * Data resmi Alokasi Dosen & Kalender Akademik khusus PPTI BCA Batch 26
+ * Semester 2 / Cawu 2 — Periode: 14 Desember 2026 s/d 30 Mei 2027
+ */
+export const PPTI26_PERIOD_LABEL = '14 Desember 2026 – 30 Mei 2027'
 export const PPTI26_SEMESTER_LABEL = 'Semester 2 (Cawu 2)'
 export const PPTI26_START_DATE = '2026-12-14'
+export const PPTI26_END_DATE = '2027-05-30'
+
+/**
+ * Milestone & Hari Libur Resmi dari Kalender Akademik PPTI BCA Semester 2
+ */
+export const PPTI26_BUILTIN_ACADEMIC_EVENTS: AcademicEvent[] = [
+  {
+    id: 'builtin-start-cawu2',
+    cawu: 2,
+    title: 'Awal Perkuliahan Semester 2 (Cawu 2) — PPTI BCA Batch 26',
+    event_type: 'milestone',
+    start_date: '2026-12-14',
+    end_date: '2026-12-14',
+    shift: null,
+    course_name: null,
+    lecturer_name: null,
+    notes: 'Mulai jadwal kuliah efektif periode 14 Desember 2026 – 30 Mei 2027.',
+    created_by: null,
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'builtin-libur-nataru',
+    cawu: 2,
+    title: 'Libur Natal & Tahun Baru',
+    event_type: 'libur',
+    start_date: '2026-12-21',
+    end_date: '2027-01-03',
+    shift: null,
+    course_name: null,
+    lecturer_name: null,
+    notes: 'Libur resmi Kalender Akademik PPTI BCA (21 Desember 2026 – 3 Januari 2027).',
+    created_by: null,
+    created_at: '2026-12-01T00:00:00Z',
+  },
+  {
+    id: 'builtin-libur-isra-miraj',
+    cawu: 2,
+    title: "Libur Isra' Mi'raj Nabi Muhammad SAW",
+    event_type: 'libur',
+    start_date: '2027-01-05',
+    end_date: '2027-01-05',
+    shift: null,
+    course_name: null,
+    lecturer_name: null,
+    notes: 'Tanggal merah / libur resmi Kalender Akademik PPTI BCA (5 Januari 2027).',
+    created_by: null,
+    created_at: '2026-12-01T00:00:00Z',
+  },
+]
 
 export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
   // SENIN
@@ -40,6 +119,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     cawu: 2,
     periodLabel: PPTI26_PERIOD_LABEL,
     startDate: PPTI26_START_DATE,
+    endDate: PPTI26_END_DATE,
     courseCode: null,
     courseName: 'Accounting BCA',
     displayTitle: 'Accounting BCA',
@@ -49,6 +129,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     dayOfWeek: 1,
     dayName: 'Senin',
     shift: '1-2',
+    timeRange: '08:00 – 11:30',
     shiftOrder: 1,
     lecturers: [
       {
@@ -64,6 +145,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     cawu: 2,
     periodLabel: PPTI26_PERIOD_LABEL,
     startDate: PPTI26_START_DATE,
+    endDate: PPTI26_END_DATE,
     courseCode: 'MATH6183001',
     courseName: 'Scientific Computing',
     displayTitle: 'Lab. Scientific Computing',
@@ -73,6 +155,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     dayOfWeek: 1,
     dayName: 'Senin',
     shift: '3',
+    timeRange: '13:00 – 14:30',
     shiftOrder: 3,
     lecturers: [
       {
@@ -96,6 +179,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     cawu: 2,
     periodLabel: PPTI26_PERIOD_LABEL,
     startDate: PPTI26_START_DATE,
+    endDate: PPTI26_END_DATE,
     courseCode: 'COMP6820001',
     courseName: 'Object Oriented Programming',
     displayTitle: 'Object Oriented Programming',
@@ -105,6 +189,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     dayOfWeek: 2,
     dayName: 'Selasa',
     shift: '1',
+    timeRange: '08:00 – 09:30',
     shiftOrder: 1,
     lecturers: [
       {
@@ -120,6 +205,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     cawu: 2,
     periodLabel: PPTI26_PERIOD_LABEL,
     startDate: PPTI26_START_DATE,
+    endDate: PPTI26_END_DATE,
     courseCode: 'COMP6048001',
     courseName: 'Data Structures',
     displayTitle: 'Lab. Data Structures',
@@ -129,6 +215,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     dayOfWeek: 2,
     dayName: 'Selasa',
     shift: '2',
+    timeRange: '10:00 – 11:30',
     shiftOrder: 2,
     lecturers: [
       {
@@ -152,6 +239,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     cawu: 2,
     periodLabel: PPTI26_PERIOD_LABEL,
     startDate: PPTI26_START_DATE,
+    endDate: PPTI26_END_DATE,
     courseCode: 'COMP6048001',
     courseName: 'Data Structures',
     displayTitle: 'Data Structures',
@@ -161,6 +249,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     dayOfWeek: 3,
     dayName: 'Rabu',
     shift: '1-2',
+    timeRange: '08:00 – 11:30',
     shiftOrder: 1,
     lecturers: [
       {
@@ -176,6 +265,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     cawu: 2,
     periodLabel: PPTI26_PERIOD_LABEL,
     startDate: PPTI26_START_DATE,
+    endDate: PPTI26_END_DATE,
     courseCode: 'COMP6048001',
     courseName: 'Data Structures',
     displayTitle: 'Tut. Data Structures',
@@ -185,6 +275,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     dayOfWeek: 3,
     dayName: 'Rabu',
     shift: '3',
+    timeRange: '13:00 – 14:30',
     shiftOrder: 3,
     lecturers: [
       {
@@ -202,6 +293,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     cawu: 2,
     periodLabel: PPTI26_PERIOD_LABEL,
     startDate: PPTI26_START_DATE,
+    endDate: PPTI26_END_DATE,
     courseCode: 'CHAR6013001',
     courseName: 'Character Building: Pancasila',
     displayTitle: 'Character Building: Pancasila',
@@ -211,6 +303,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     dayOfWeek: 4,
     dayName: 'Kamis',
     shift: '1',
+    timeRange: '08:00 – 09:30',
     shiftOrder: 1,
     lecturers: [
       {
@@ -226,6 +319,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     cawu: 2,
     periodLabel: PPTI26_PERIOD_LABEL,
     startDate: PPTI26_START_DATE,
+    endDate: PPTI26_END_DATE,
     courseCode: 'COMP6800001',
     courseName: 'Human and Computer Interaction',
     displayTitle: 'Human and Computer Interaction',
@@ -235,6 +329,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     dayOfWeek: 4,
     dayName: 'Kamis',
     shift: '3',
+    timeRange: '13:00 – 14:30',
     shiftOrder: 3,
     lecturers: [
       {
@@ -252,6 +347,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     cawu: 2,
     periodLabel: PPTI26_PERIOD_LABEL,
     startDate: PPTI26_START_DATE,
+    endDate: PPTI26_END_DATE,
     courseCode: 'MATH6031001',
     courseName: 'Calculus',
     displayTitle: 'Calculus',
@@ -261,6 +357,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     dayOfWeek: 5,
     dayName: 'Jumat',
     shift: '1-2',
+    timeRange: '08:00 – 11:30',
     shiftOrder: 1,
     lecturers: [
       {
@@ -276,6 +373,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     cawu: 2,
     periodLabel: PPTI26_PERIOD_LABEL,
     startDate: PPTI26_START_DATE,
+    endDate: PPTI26_END_DATE,
     courseCode: 'MATH6183001',
     courseName: 'Scientific Computing',
     displayTitle: 'Scientific Computing',
@@ -285,6 +383,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     dayOfWeek: 5,
     dayName: 'Jumat',
     shift: '3',
+    timeRange: '13:00 – 14:30',
     shiftOrder: 3,
     lecturers: [
       {
@@ -300,6 +399,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     cawu: 2,
     periodLabel: PPTI26_PERIOD_LABEL,
     startDate: PPTI26_START_DATE,
+    endDate: PPTI26_END_DATE,
     courseCode: 'COMP6800001',
     courseName: 'Human and Computer Interaction',
     displayTitle: 'Lab. Human and Computer Interaction',
@@ -309,6 +409,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     dayOfWeek: 5,
     dayName: 'Jumat',
     shift: '4',
+    timeRange: '15:00 – 16:30',
     shiftOrder: 4,
     lecturers: [
       {
@@ -332,6 +433,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     cawu: 2,
     periodLabel: PPTI26_PERIOD_LABEL,
     startDate: PPTI26_START_DATE,
+    endDate: PPTI26_END_DATE,
     courseCode: null,
     courseName: 'Beelingua',
     displayTitle: 'Beelingua',
@@ -341,6 +443,7 @@ export const PPTI26_SCHEDULE: Ppti26ScheduleSession[] = [
     dayOfWeek: null,
     dayName: 'Mandiri',
     shift: null,
+    timeRange: 'Mandiri (Self-Paced)',
     shiftOrder: 99,
     lecturers: [],
   },
@@ -357,18 +460,36 @@ export const PPTI26_OFFICIAL_SUBJECTS: string[] = [
   'Beelingua',
 ]
 
+export function isBuiltinPpti26Holiday(
+  dateKey: string,
+  extraEvents: AcademicEvent[] = []
+): AcademicEvent | null {
+  const all = [...PPTI26_BUILTIN_ACADEMIC_EVENTS, ...extraEvents]
+  return (
+    all.find(
+      (ev) =>
+        ev.event_type === 'libur' &&
+        dateKey >= ev.start_date &&
+        dateKey <= ev.end_date
+    ) ?? null
+  )
+}
+
 /**
  * Mengembalikan sesi kuliah rutin PPTI 26 pada tanggal YYYY-MM-DD tertentu
- * (aktif mulai 14 Desember 2026, Senin - Jumat).
+ * (aktif 14 Desember 2026 – 30 Mei 2027, Senin - Jumat, kecuali hari libur resmi).
  */
 export function getPpti26SessionsForDate(
-  dateKey: string
+  dateKey: string,
+  extraEvents: AcademicEvent[] = []
 ): Ppti26ScheduleSession[] {
-  if (dateKey < PPTI26_START_DATE) return []
+  if (dateKey < PPTI26_START_DATE || dateKey > PPTI26_END_DATE) return []
+  if (isBuiltinPpti26Holiday(dateKey, extraEvents)) return []
+
   const [y, m, d] = dateKey.split('-').map(Number)
   if (!y || !m || !d) return []
 
-  const utcDay = new Date(Date.UTC(y, m - 1, d)).getUTCDay() // 0 = Minggu, 1 = Senin .. 5 = Jumat, 6 = Sabtu
+  const utcDay = new Date(Date.UTC(y, m - 1, d)).getUTCDay()
   if (utcDay < 1 || utcDay > 5) return []
 
   return PPTI26_SCHEDULE.filter((s) => s.dayOfWeek === utcDay).sort(
