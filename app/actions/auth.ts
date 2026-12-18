@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { isSupabaseConfigured } from '@/lib/supabase/env'
+import { resolveLoginIdentifierToEmail } from '@/lib/username-auth'
 
 export type AuthActionState = {
   error?: string
@@ -17,22 +18,26 @@ export async function signInAction(
     return { error: 'Konfigurasi Supabase (.env.local) belum diisi.' }
   }
 
-  const email = String(formData.get('email') ?? '').trim()
+  const identifier = String(
+    formData.get('username') ?? formData.get('email') ?? ''
+  ).trim()
   const password = String(formData.get('password') ?? '')
 
-  if (!email || !password) {
-    return { error: 'Email dan password wajib diisi.' }
+  if (!identifier || !password) {
+    return { error: 'Username dan password wajib diisi.' }
   }
+
+  const resolvedEmail = resolveLoginIdentifierToEmail(identifier)
 
   const supabase = await createClient()
   const { error } = await supabase.auth.signInWithPassword({
-    email,
+    email: resolvedEmail,
     password,
   })
 
   if (error) {
     if (error.message.toLowerCase().includes('invalid login credentials')) {
-      return { error: 'Email atau password tidak sesuai.' }
+      return { error: 'Username atau password tidak sesuai.' }
     }
     return { error: error.message }
   }
@@ -82,7 +87,6 @@ export async function changeOwnPasswordAction(input: {
     return { error: 'Sesi login tidak ditemukan. Silakan masuk kembali.' }
   }
 
-  // Verifikasi password lama terlebih dahulu
   const { error: verifyError } = await supabase.auth.signInWithPassword({
     email: user.email,
     password: currentPassword,

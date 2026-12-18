@@ -25,7 +25,10 @@ import {
   toWibDateKey,
   type CalendarEventItem,
 } from '@/lib/calendar-events'
-import { parseDocumentEmbed } from '@/lib/docs-embed'
+import {
+  extractYoutubeEmbedUrl,
+  parseDocumentEmbed,
+} from '@/lib/docs-embed'
 import { PPTI26_OFFICIAL_SUBJECTS } from '@/lib/ppti26-schedule'
 import type { CurriculumNote } from '@/lib/types'
 import {
@@ -97,6 +100,7 @@ export function KurikulumClient({
   const [sessionDate, setSessionDate] = useState('')
   const [title, setTitle] = useState('')
   const [docUrl, setDocUrl] = useState('')
+  const [videoUrl, setVideoUrl] = useState('')
   const [summary, setSummary] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -181,6 +185,7 @@ export function KurikulumClient({
     setSessionDate(new Date().toISOString().slice(0, 10))
     setTitle('')
     setDocUrl('')
+    setVideoUrl('')
     setSummary('')
     setFormOpen(true)
   }
@@ -193,6 +198,7 @@ export function KurikulumClient({
     setSessionDate(note.session_date ?? '')
     setTitle(note.title)
     setDocUrl(note.doc_url)
+    setVideoUrl(note.video_url ?? '')
     setSummary(note.summary ?? '')
     setFormOpen(true)
   }
@@ -223,6 +229,7 @@ export function KurikulumClient({
         title,
         summary,
         docUrl,
+        videoUrl,
       }
 
       const res = editingNote
@@ -404,6 +411,11 @@ export function KurikulumClient({
         <div className="grid gap-4">
           {filteredNotes.map((note) => {
             const parsedDoc = parseDocumentEmbed(note.doc_url)
+            const companionYoutubeEmbed = note.video_url
+              ? extractYoutubeEmbedUrl(note.video_url)
+              : null
+            const inlineYoutubeEmbed =
+              parsedDoc.youtubeEmbedUrl || companionYoutubeEmbed
             const authorName =
               note.author?.full_name || note.author?.email || 'Anggota PPTI 26'
             const createdMs = new Date(note.created_at).getTime()
@@ -484,7 +496,21 @@ export function KurikulumClient({
                     )}
                   </div>
 
-                  {/* Baris Bawah: Kontributor + Aksi Baca Pratinjau & Buka Docs */}
+                  {/* Pemutar Video YouTube Langsung di Halaman Website */}
+                  {inlineYoutubeEmbed && (
+                    <div className="aspect-video w-full overflow-hidden rounded-lg border bg-black shadow-xs">
+                      <iframe
+                        src={inlineYoutubeEmbed}
+                        title={`Video YouTube — ${note.title}`}
+                        className="h-full w-full border-0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                        referrerPolicy="strict-origin-when-cross-origin"
+                        allowFullScreen
+                      />
+                    </div>
+                  )}
+
+                  {/* Baris Bawah: Kontributor + Aksi Baca Pratinjau & Buka Docs/YouTube */}
                   <div className="flex flex-col gap-3 border-t pt-3.5 sm:flex-row sm:items-center sm:justify-between">
                     <div className="text-muted-foreground flex items-center gap-2 text-xs">
                       <Avatar className="size-5 border">
@@ -501,7 +527,7 @@ export function KurikulumClient({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {parsedDoc.embedUrl && (
+                      {parsedDoc.embedUrl && !parsedDoc.isYoutube && (
                         <Button
                           type="button"
                           variant="secondary"
@@ -523,6 +549,19 @@ export function KurikulumClient({
                           Buka {parsedDoc.providerLabel}
                         </a>
                       </Button>
+
+                      {note.video_url && companionYoutubeEmbed && (
+                        <Button variant="outline" size="sm" asChild>
+                          <a
+                            href={note.video_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <ExternalLink className="size-3.5" />
+                            Buka YouTube
+                          </a>
+                        </Button>
+                      )}
                     </div>
                   </div>
 
@@ -666,20 +705,35 @@ export function KurikulumClient({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="c-url">Tautan Google Docs / Materi</Label>
+              <Label htmlFor="c-url">
+                Tautan Google Docs / YouTube / Materi
+              </Label>
               <Input
                 id="c-url"
                 type="url"
-                required
                 value={docUrl}
                 onChange={(e) => setDocUrl(e.target.value)}
-                placeholder="https://docs.google.com/document/d/..."
+                placeholder="https://docs.google.com/... atau https://youtu.be/..."
               />
               <p className="text-muted-foreground text-xs">
-                Pastikan akses Bagikan (Share) pada Google Docs diatur ke{' '}
-                <strong>Anyone with the link (Viewer)</strong> agar pratinjau
-                muncul di sini.
+                Bisa diisi link <strong>Google Docs / Drive</strong> maupun link{' '}
+                <strong>YouTube</strong> (video langsung dapat ditonton di
+                halaman).
               </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="c-video" className="text-muted-foreground">
+                Tautan Video YouTube Pendamping (Opsional — bila materi di atas
+                berupa Google Docs)
+              </Label>
+              <Input
+                id="c-video"
+                type="url"
+                value={videoUrl}
+                onChange={(e) => setVideoUrl(e.target.value)}
+                placeholder="https://www.youtube.com/watch?v=..."
+              />
             </div>
 
             <div className="space-y-2">

@@ -37,27 +37,30 @@ export function LoginForm() {
             Masuk ke PPTI 26
           </CardTitle>
           <CardDescription>
-            Masukkan email dan password anggota kelas Anda
+            Masukkan username dan password akun kelas Anda
           </CardDescription>
         </CardHeader>
 
         <CardContent>
           <form action={signInFormAction} className="grid gap-5">
             {signInState.error && (
-              <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-sm leading-snug text-destructive">
+              <div className="border-destructive/30 bg-destructive/10 text-destructive rounded-md border px-3.5 py-2.5 text-sm leading-snug">
                 {signInState.error}
               </div>
             )}
 
             <div className="grid gap-2">
-              <Label htmlFor="signin-email">Email</Label>
+              <Label htmlFor="signin-username">Username</Label>
               <Input
-                id="signin-email"
-                name="email"
-                type="email"
+                id="signin-username"
+                name="username"
+                type="text"
                 required
-                autoComplete="email"
-                placeholder="nama@email.com"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="username"
               />
             </div>
 

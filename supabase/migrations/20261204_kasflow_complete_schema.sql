@@ -763,3 +763,10 @@ create policy "Academic officers can manage academic events" on public.academic_
   for all to authenticated
   using (public.can_manage_academic_calendar())
   with check (public.can_manage_academic_calendar());
+
+
+-- ----------------------------------------------------------------------------
+-- 15. YOUTUBE VIDEO SUPPORT ON CURRICULUM NOTES
+-- ----------------------------------------------------------------------------
+alter table public.curriculum_notes
+  add column if not exists video_url text;

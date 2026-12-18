@@ -28,6 +28,7 @@ import { toast } from 'sonner'
 import { changeOwnPasswordAction, signOutAction } from '@/app/actions/auth'
 import { createClient } from '@/lib/supabase/client'
 import type { Profile } from '@/lib/types'
+import { formatProfileHandle } from '@/lib/username-auth'
 import {
   cn,
   getInitials,
@@ -367,8 +368,8 @@ export function SidebarContentList({
                 <p className="text-sm leading-none font-medium">
                   {profile.full_name || 'Anggota'}
                 </p>
-                <p className="text-muted-foreground text-xs leading-none">
-                  {profile.nim ? `NIM: ${profile.nim}` : profile.email}
+                <p className="text-muted-foreground font-mono text-xs leading-none">
+                  {formatProfileHandle(profile)}
                 </p>
               </div>
             </DropdownMenuLabel>

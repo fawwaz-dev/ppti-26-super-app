@@ -11,6 +11,7 @@ import {
   Calendar,
 } from 'lucide-react'
 import type { BillingPeriod, IncomeSubmission, Profile } from '@/lib/types'
+import { formatProfileHandle } from '@/lib/username-auth'
 import {
   toWibDateKey,
   type CalendarEventItem,
@@ -364,7 +365,7 @@ export function PaymentMatrix({
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-5">Nama Anggota</TableHead>
-                <TableHead>NIM / Identitas</TableHead>
+                <TableHead>Username</TableHead>
                 <TableHead>Waktu Kirim</TableHead>
                 <TableHead className="pr-5 text-right">Status</TableHead>
               </TableRow>
@@ -408,8 +409,8 @@ export function PaymentMatrix({
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">
-                      {member.nim || member.email}
+                    <TableCell className="text-muted-foreground font-mono text-xs">
+                      {formatProfileHandle(member)}
                     </TableCell>
                     <TableCell className="text-muted-foreground text-xs">
                       {info?.paidAt ? formatDateId(info.paidAt) : '-'}

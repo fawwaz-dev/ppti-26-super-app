@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { requireProfile } from '@/lib/auth'
+import { extractYoutubeEmbedUrl } from '@/lib/docs-embed'
 import { createClient } from '@/lib/supabase/server'
 import { canManageCurriculum, normalizeCawu } from '@/lib/utils'
 
@@ -13,6 +14,19 @@ export interface CurriculumNoteInput {
   title: string
   summary: string
   docUrl: string
+  videoUrl?: string
+}
+
+function validateHttpUrl(urlStr: string, label: string): string | null {
+  try {
+    const parsed = new URL(urlStr)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return `${label} harus diawali https:// atau http://`
+    }
+    return null
+  } catch {
+    return `Format ${label.toLowerCase()} tidak valid. Pastikan menyalin URL lengkap.`
+  }
 }
 
 function validateNoteInput(input: CurriculumNoteInput): {
@@ -25,13 +39,15 @@ function validateNoteInput(input: CurriculumNoteInput): {
     title: string
     summary: string | null
     doc_url: string
+    video_url: string | null
   }
 } {
   const cawu = normalizeCawu(input.cawu, 1)
   const subjectName = (input.subjectName ?? '').trim()
   const title = (input.title ?? '').trim()
   const summary = (input.summary ?? '').trim()
-  const docUrl = (input.docUrl ?? '').trim()
+  let docUrl = (input.docUrl ?? '').trim()
+  let videoUrl = (input.videoUrl ?? '').trim()
   const sessionDate = (input.sessionDate ?? '').trim() || null
   const sessionNumber =
     input.sessionNumber !== null &&
@@ -48,19 +64,32 @@ function validateNoteInput(input: CurriculumNoteInput): {
     return { error: 'Judul topik pertemuan wajib diisi.' }
   }
 
-  if (!docUrl) {
-    return { error: 'Tautan Google Docs / dokumen materi wajib diisi.' }
-  }
-
-  try {
-    const parsed = new URL(docUrl)
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return { error: 'Tautan dokumen harus diawali https:// atau http://' }
-    }
-  } catch {
+  // Izinkan mengisi salah satu atau keduanya (Google Docs dan/atau YouTube)
+  if (!docUrl && !videoUrl) {
     return {
       error:
-        'Format tautan dokumen tidak valid. Pastikan menyalin URL lengkap (misal https://docs.google.com/...).',
+        'Isi minimal satu tautan: Tautan Google Docs/Materi atau Tautan Video YouTube.',
+    }
+  }
+
+  // Jika pengguna hanya mengisi kolom YouTube tanpa Google Docs, jadikan doc_url utama
+  // sehingga tetap kompatibel penuh bahkan jika kolom video_url belum dimigrasikan
+  if (!docUrl && videoUrl) {
+    docUrl = videoUrl
+    videoUrl = ''
+  }
+
+  const docUrlErr = validateHttpUrl(docUrl, 'Tautan materi')
+  if (docUrlErr) return { error: docUrlErr }
+
+  if (videoUrl) {
+    const vidUrlErr = validateHttpUrl(videoUrl, 'Tautan YouTube')
+    if (vidUrlErr) return { error: vidUrlErr }
+    if (!extractYoutubeEmbedUrl(videoUrl)) {
+      return {
+        error:
+          'Tautan video pendamping harus berupa URL YouTube yang valid (youtube.com atau youtu.be).',
+      }
     }
   }
 
@@ -73,11 +102,15 @@ function validateNoteInput(input: CurriculumNoteInput): {
       title,
       summary: summary || null,
       doc_url: docUrl,
+      video_url: videoUrl || null,
     },
   }
 }
 
 function formatDbError(message: string): string {
+  if (message.includes('video_url')) {
+    return 'Kolom video_url belum diaktifkan. Jalankan script supabase/migrations/20261218_youtube_curriculum.sql di Supabase SQL Editor (atau tempel link YouTube langsung di kolom Tautan Materi).'
+  }
   if (message.includes('cawu')) {
     return 'Kolom cawu belum diaktifkan. Jalankan script supabase/migrations/20261206_cawu_academic_term.sql di Supabase SQL Editor terlebih dahulu.'
   }
@@ -107,10 +140,13 @@ export async function createCurriculumNoteAction(
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.from('curriculum_notes').insert({
-    ...validated.cleaned,
-    created_by: profile.id,
-  })
+  const { video_url, ...baseCleaned } = validated.cleaned
+
+  const insertPayload = video_url
+    ? { ...baseCleaned, video_url, created_by: profile.id }
+    : { ...baseCleaned, created_by: profile.id }
+
+  const { error } = await supabase.from('curriculum_notes').insert(insertPayload)
 
   if (error) {
     return { error: `Gagal menyimpan catatan: ${formatDbError(error.message)}` }
@@ -138,13 +174,28 @@ export async function updateCurriculumNoteAction(
   }
 
   const supabase = await createClient()
-  const { error } = await supabase
+  const { video_url, ...baseCleaned } = validated.cleaned
+
+  // Pertama coba update beserta video_url; jika kolom video_url belum dimigrasikan dan video_url kosong, fallback tanpa video_url
+  let { error } = await supabase
     .from('curriculum_notes')
     .update({
-      ...validated.cleaned,
+      ...baseCleaned,
+      video_url,
       updated_at: new Date().toISOString(),
     })
     .eq('id', noteId)
+
+  if (error && error.message.includes('video_url') && !video_url) {
+    const retry = await supabase
+      .from('curriculum_notes')
+      .update({
+        ...baseCleaned,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', noteId)
+    error = retry.error
+  }
 
   if (error) {
     return {
